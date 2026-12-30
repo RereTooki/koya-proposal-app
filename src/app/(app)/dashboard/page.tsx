@@ -1,21 +1,26 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+import { Suspense } from "react";
 import { z } from "zod";
 import { requireUser } from "@/lib/auth";
-import { formatDateTime, statusNames } from "@/lib/format";
+import { ownStatuses, readQuery, submissionStatuses } from "@/lib/dashboard";
 import { readStoredIntake } from "@/lib/intake/stored";
 import { labels, missingItems } from "@/lib/intake/validate";
 import { createUserClient } from "@/lib/supabase/server";
+import { Filters } from "./filters";
+import { Results } from "./results";
 
 export const metadata: Metadata = { title: "Dashboard" };
 
-type Row = { id: string; proposal: string; company: string; client: string; status: string; version: number; date: string };
+type Props = { searchParams: Promise<{ created?: string | string[]; q?: string | string[]; status?: string | string[]; page?: string | string[] }> };
 
-export default async function DashboardPage({ searchParams }: { searchParams: Promise<{ created?: string | string[] }> }) {
+export default async function DashboardPage({ searchParams }: Props) {
   const user = await requireUser();
   const isApprover = user.role === "approver";
-  const rows = isApprover ? await submissions() : await ownProposals();
-  const created = z.uuid().safeParse((await searchParams).created);
+  const params = await searchParams;
+  const statuses = isApprover ? submissionStatuses : ownStatuses;
+  const query = readQuery(params, statuses);
+  const created = z.uuid().safeParse(params.created);
 
   return (
     <>
@@ -24,30 +29,11 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
         <h1 className="text-2xl font-semibold">{isApprover ? "Submitted proposals" : "Your proposals"}</h1>
         {!isApprover && <Link href="/proposals/new" className="rounded-md bg-teal-800 px-4 py-2 font-medium text-white hover:bg-teal-900">New proposal</Link>}
       </div>
-      {rows.length === 0 ? (
-        <p className="mt-6 text-stone-600">
-          {isApprover ? "No proposals have been submitted for approval." : "You have no proposals yet."}
-        </p>
-      ) : (
-        <div className="mt-6 overflow-x-auto rounded-md border border-stone-200 bg-white">
-          <table className="w-full text-left text-sm">
-            <thead className="border-b border-stone-200 bg-stone-100">
-              <tr>{["Company", "Client", "Status", "Version", isApprover ? "Submitted" : "Updated"].map((name) => <th key={name} scope="col" className="px-4 py-3 font-medium">{name}</th>)}</tr>
-            </thead>
-            <tbody>
-              {rows.map((row) => (
-                <tr key={row.id} className="border-b border-stone-100 last:border-0">
-                  <td className="px-4 py-3 font-medium"><Link href={`/proposals/${row.proposal}${isApprover ? `?version=${row.version}` : ""}`} className="text-teal-900 underline">{row.company}</Link></td>
-                  <td className="px-4 py-3">{row.client}</td>
-                  <td className="px-4 py-3">{statusNames[row.status] ?? row.status}</td>
-                  <td className="px-4 py-3">{row.version}</td>
-                  <td className="px-4 py-3">{formatDateTime(row.date)}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      )}
+      <Filters isApprover={isApprover} query={query} statuses={statuses} />
+      {/* The key shows the loading message again for each new search, filter or page. */}
+      <Suspense key={JSON.stringify(query)} fallback={<p className="mt-6 text-stone-600">Loading…</p>}>
+        <Results isApprover={isApprover} query={query} />
+      </Suspense>
     </>
   );
 }
@@ -66,28 +52,4 @@ async function DraftSaved({ proposalId }: { proposalId: string }) {
       {missing.length > 0 && <p className="mt-1 text-sm">Still needed before submission: {missing.join(", ")}.</p>}
     </div>
   );
-}
-
-/** The latest state of the salesperson's own proposals. Row-level security hides everyone else's. */
-async function ownProposals(): Promise<Row[]> {
-  const supabase = await createUserClient();
-  const { data, error } = await supabase
-    .from("proposals")
-    .select("id, proposal:id, company:company_name, client:client_name, status, version:current_version, date:updated_at")
-    .order("updated_at", { ascending: false })
-    .limit(100);
-  if (error) throw new Error("Could not load proposals");
-  return data;
-}
-
-/** What was submitted, exactly as submitted. Later edits stay private to the owner until they are submitted. */
-async function submissions(): Promise<Row[]> {
-  const supabase = await createUserClient();
-  const { data, error } = await supabase
-    .from("approval_queue")
-    .select("id:request_id, proposal:proposal_id, company:company_name, client:client_name, status, version:version_number, date:submitted_at")
-    .order("submitted_at", { ascending: false })
-    .limit(100);
-  if (error) throw new Error("Could not load submissions");
-  return data;
 }

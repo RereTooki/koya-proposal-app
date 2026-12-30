@@ -46,6 +46,9 @@ Built so far. See `TEST_EVIDENCE.md` for which are proven.
 - **Restore from an out-of-date page:** refused, so a newer edit is never replaced.
 - **Restoring an old price:** it must be confirmed again unless the same figure is still confirmed.
 - **Restoring after approval:** the new version needs its own approval.
+- **SQL-like text or `%` in a search:** treated as ordinary characters.
+- **A page number past the end:** the last page is shown.
+- **Records with the same update time:** the ID keeps their order fixed.
 - **Half-typed date:** browsers report it as blank, so the form asks the browser and refuses it.
 - **Windows line breaks:** counted once, so text at the limit is not refused.
 - **Call date near midnight:** judged by the date in Lagos, not the server's.
@@ -79,3 +82,7 @@ The form kept its text when a session was missing, but lost it when the session 
 The Back button skipped the "unsaved changes" question. Watching the real browser events showed the framework had already changed the page before the code could ask. Guessing would probably have led to the wrong fix.
 
 All the tests passed on the second run, but a screenshot showed the page naming the wrong version after a conflict. The save was correct; the sentence was not. Lesson: passing tests check only what they were told to check, so look at the screens too.
+
+### Tests that passed only once (30 Dec)
+
+Two database tests passed on their first run and failed on the next, because records from the first run matched their search. A test that shares a database with earlier runs must search for something unique to itself, and be run twice.

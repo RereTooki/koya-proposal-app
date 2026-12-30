@@ -1,7 +1,7 @@
 import { test as base, expect, type Browser, type BrowserContext, type Page } from "@playwright/test";
 import { signedInUser, type TestUser } from "../integration/helpers";
 
-type Session = TestUser & { cookies: Awaited<ReturnType<BrowserContext["cookies"]>> };
+export type Session = TestUser & { cookies: Awaited<ReturnType<BrowserContext["cookies"]>> };
 
 /** Fills in the real sign-in page. */
 export async function fillSignIn(page: Page, user: TestUser) {
@@ -11,7 +11,7 @@ export async function fillSignIn(page: Page, user: TestUser) {
 }
 
 /** Creates a throwaway account and signs in through the real sign-in page. */
-async function signIn(browser: Browser, baseURL: string, label: string, role: "salesperson" | "approver"): Promise<Session> {
+export async function signIn(browser: Browser, baseURL: string, label: string, role: "salesperson" | "approver"): Promise<Session> {
   const user = await signedInUser(label, role);
   const context = await browser.newContext({ baseURL });
   const page = await context.newPage();

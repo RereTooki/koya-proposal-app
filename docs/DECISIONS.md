@@ -25,3 +25,6 @@
 | 21 | A save names the account that opened the form | Someone may sign in with a different account in another tab | The original account must sign in again to save |
 | 22 | Restore is its own database function that reuses `save_version` | The audit entry must name the source version and be saved with the change, or not at all | One more migration to apply |
 | 23 | A restored price or timeline stays confirmed only if it matches what is confirmed now | An old confirmation may no longer be true, and a promise to a client must be current | The owner may need to confirm the same figure again |
+| 24 | Dashboard search is a database function called with the text in the request body | The firewall refuses some text in web addresses | Search rules live in SQL, so changes need a migration |
+| 25 | Search text stays in the app's own address (`?q=`) | Back, refresh and page links keep working | Client names typed there can appear in web server logs |
+| 26 | Numbered pages rather than "load more" by position | Simple, with a visible total | A record edited while someone pages can move between pages |

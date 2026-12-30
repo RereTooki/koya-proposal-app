@@ -74,6 +74,14 @@ If the reply is lost, saving again with the same key finds the first proposal. I
 - A repeated request finds the version it already made. Content identical to the current version creates nothing.
 - The new version has no approval. A price or timeline stays confirmed only if the current version confirms exactly the same term.
 
+## Dashboard search, filters and pages
+
+- Search, status and page are kept in the dashboard address, so Back and refresh keep them.
+- One database function per role (`search_my_proposals`, `search_submissions`, migration `0004`) returns the total and ten rows. They run with the caller's own rights, so row-level security applies to results and counts.
+- The search text reaches Supabase in the request body, because its firewall refuses some SQL-like text in web addresses. No SQL is built from it.
+- Order: owners by last update; approvers see waiting submissions first, then newest. The ID breaks ties.
+- The approver's queue reads `approval_queue`, never the live proposal.
+
 **Cookies.** `src/proxy.ts` refreshes the session. Inside the app, only signing in and out write cookies, because a cookie change during a save makes Next.js reload the page.
 
 ## Email delivery (planned, Phase 6)
