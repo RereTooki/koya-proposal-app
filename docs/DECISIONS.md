@@ -1,0 +1,18 @@
+# Decisions
+
+| # | Decision | Why | Trade-off |
+|---|---|---|---|
+| 1 | Next.js, Supabase and Vercel, with no queue or workflow tool | One application to build, explain and deploy | Interrupted work is retried by a person |
+| 2 | Node 24, enforced in `package.json` and `.npmrc` | LTS release supported by Vitest and Vercel. Vercel otherwise defaults to Node 26 | npm refuses to install on other versions |
+| 3 | TypeScript 5 and ESLint 9, not the newest majors | `eslint-config-next` 16.5.3 requires TypeScript below 6.1. Two plugins it includes (`import` and `jsx-a11y`) do not accept ESLint 10 yet | npm warns that ESLint 9 is no longer supported. It is a development tool only and does not ship |
+| 4 | Content is saved by server-only database functions | The server must run commitment checks first. A user calling the database directly could skip them | The server needs the Supabase secret key |
+| 5 | Submitting and approving use the signed-in user's own identity | The database can prove who acted | None significant |
+| 6 | Submission rules live in the database | They hold even if the interface is bypassed | Rules are written in SQL |
+| 7 | A former salesperson who becomes an approver still cannot approve their own proposals | A role check alone would allow it | None significant |
+| 8 | Integration tests use a real Supabase project and fail if it is missing | Only real sign-in and policies prove access control. A skipped test could look like a pass | Tests leave permanent records in the test project |
+| 9 | Direct database access is used only by migrations and tests | The running application does not need it | One more secret on the developer's computer |
+| 10 | Migration and test connections are encrypted but do not verify Supabase's certificate | Avoids a certificate download during setup | Weaker protection on an untrusted network; avoid public Wi-Fi when migrating |
+| 11 | Resend Free, sending from `mail.reretooki.com` (project owner's decision, 30 Dec). Replaces an earlier plan to use EmailJS, whose free plan has no attachments. No email code had been written | Attachments, idempotency keys and delivery webhooks at no cost | Needs DNS records and verification. 100 emails a day |
+| 12 | A database lock and a Resend idempotency key both guard against duplicates | The lock covers our app; the key covers lost responses | The key expires after 24 hours |
+| 13 | Delivery and bounce status comes only from signed webhooks or a recorded human check | A successful API call is not delivery | Webhooks need the deployed app for a live test |
+| 14 | The client email text is built by our app, not stored with the provider | Stored text could change after approval | Wording changes need a code change |

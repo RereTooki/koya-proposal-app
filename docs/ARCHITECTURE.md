@@ -1,0 +1,60 @@
+# Architecture
+
+One Next.js application on Vercel. Supabase provides sign-in, the database and private file storage. Claude drafts content. Resend sends email. Sections marked *planned* are not built yet.
+
+## Who can do what
+
+| Action | Salesperson (owner) | Approver | Server |
+|---|---|---|---|
+| Read a proposal | Own only | Only once submitted | Yes |
+| Create or edit content | Through the server | No | After checking the owner |
+| Submit for approval | Yes | No | No |
+| Approve or reject | No | Yes, unless they own or edited it | No |
+| Change saved history | No | No | No |
+
+Row-level security controls reading. Nobody writes to tables directly: every change goes through a database function. `src/proxy.ts` redirects signed-out visitors for convenience, but it is not the security boundary.
+
+## Tables
+
+| Table | Purpose |
+|---|---|
+| `profiles` | Name and role |
+| `proposals` | Owner, status and current version number |
+| `proposal_versions` | Permanent copies of content, each with a hash |
+| `approval_requests` | One request and decision per version |
+| `audit_events` | Permanent history of actions |
+
+*Planned:* `generation_runs` (Phase 3), `exports` and `client_links` (Phase 4), `materials` (Phase 5), `deliveries` (Phase 6).
+
+## Why an approval cannot be reused
+
+1. Every save creates a new version. Old versions cannot be changed, even by the server key.
+2. An approval names one version and its content hash.
+3. Approving locks the proposal, then rechecks the version, hash and status.
+4. A newer version has no approval, so it cannot be delivered.
+5. The audit entry is written in the same transaction. If it fails, the approval is undone.
+
+## Email delivery (planned, Phase 6)
+
+PDF export and client links never depend on email. Resend's official Node.js SDK is used on the server only.
+
+**Adapter.** Delivery code knows only this interface, so the provider can be replaced without touching approval or delivery rules:
+
+| Function | Returns |
+|---|---|
+| `send(message, idempotencyKey)` | `accepted`, `rejected` or `unknown`, with the provider's ID and a safe error |
+| `readEvent(rawBody, headers)` | A verified delivery event, or a rejection |
+
+**Sending**
+1. The database checks that the current version is approved, then claims the delivery. Only one can be active per version.
+2. The recipient, subject, body and PDF hash are frozen in the delivery record.
+3. The server rechecks the PDF hash and size, then calls Resend once with the key `delivery/<delivery id>` and a tag holding the delivery ID.
+4. A clear rejection becomes Failed. A timeout or lost connection becomes Unknown.
+
+**Status.** Pending → Sending → Accepted → Delivered, Delayed, Bounced, Complained, Failed or Unknown. Accepted only means Resend took the email.
+
+**Webhooks.** One endpoint (the Free plan allows one). The signature is checked against the raw body. Events are stored by their ID so a repeat has no effect, and a late older event cannot move a status backwards. The delivery tag links an event to its record even if the send response was lost.
+
+**Unknown sends.** A retry uses the same key and identical content, so Resend does not send twice. Resend keeps keys for 24 hours; the app stops at 23. After that a person checks Resend and records the outcome.
+
+**Free plan limits.** 100 emails a day, 3,000 a month, 3 domains, 1 webhook endpoint, 30 days of data.

@@ -1,0 +1,54 @@
+# Reflection notes
+
+Working notes, updated as the project progresses. Only real decisions and events are recorded here.
+
+## 1. In a business setting, what clarifying questions would you ask when assigned this project?
+
+- Who may approve a proposal, and can they approve their own? (Assumed: a different person must approve.)
+- Can a proposal be approved without a price, or with a price range? (Assumed: a range yes, no price no.)
+- Which currencies are used, and is conversion ever needed? (Assumed: NGN, USD, GBP and EUR, no conversion.)
+- What happens if a proposal changes after approval? (Assumed: it needs fresh approval.)
+- Does the client receive a link, an attachment or both?
+- How long should client links work, and who can withdraw them?
+- Which promises, such as discounts or guarantees, may a salesperson make?
+- How long must client data be kept?
+
+## 2. What was the most significant challenge you faced while building this application, and what was its root cause?
+
+To be chosen from real events. Candidates so far:
+
+- **30 Dec, planning:** the first plan ran generation as background work after replying "accepted". Review showed this was not durable. It repeated the Week 2 mistake of treating an acknowledgement as an outcome. It is now one awaited request with a saved, expiring run.
+
+## 3. If you were to start this project again with your current knowledge, what is the one thing you would do differently to make it more robust or efficient?
+
+To be answered from experience near the end.
+
+## 4. What edge cases did you account for, and how did you account for them?
+
+- **Send response lost (planned):** our database allows one active delivery per version, and a retry reuses the same Resend idempotency key.
+
+Built so far. See `TEST_EVIDENCE.md` for which are proven.
+
+- **Salesperson promoted to approver:** still cannot approve their own proposals.
+- **Approver has an old version open:** the version and hash are rechecked, so the approval is refused.
+- **Two approvals at once:** the proposal is locked, so one decision is recorded.
+- **Audit logging fails:** the approval is undone rather than left unrecorded.
+- **Same form submitted twice:** the first proposal is returned.
+
+## Model selection
+
+| | Claude Sonnet 5.6 (chosen) | Claude Opus 5.6 | Claude Haiku 5.5 |
+|---|---|---|---|
+| Input / output price per million tokens | $2 / $10 | $4 / $20 | $0.10 / $0.50, for prompts up to 100,000 tokens |
+| Expected fit | Structured business writing from supplied facts | Harder reasoning than this task appears to need | Cheapest, but untested here |
+| Measured quality, cost and latency | Not measured yet (Phase 3) | Not measured | Not measured |
+
+**Reasoning so far:** the task is medium complexity. Code controls the highest-risk values, such as price and timeline, so the model mainly needs to write well and follow instructions. This will be updated with measured results.
+
+### Email provider change (30 Dec)
+
+EmailJS was considered and dropped before any code was written, because its free plan cannot attach PDFs. Resend Free is used with a subdomain of a domain the project owner already has. Lesson: check a provider's plan limits against the requirements before planning around it.
+
+### Access gap found by manual checking (30 Dec)
+
+The automated tests passed, but the approver's dashboard showed statuses of later, unsubmitted drafts. The tests checked that draft content was hidden, not the summary row. Recorded as finding F6.

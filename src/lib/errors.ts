@@ -1,0 +1,38 @@
+/** Codes raised by the database functions, with what the user should be told. */
+const messages = {
+  NOT_AUTHENTICATED: "Your session has ended. Sign in again to continue.",
+  NOT_ALLOWED: "Your account does not have permission to do this.",
+  NOT_FOUND: "This proposal does not exist, or you do not have access to it.",
+  VERSION_CONFLICT: "Someone saved a newer version. Your changes were not saved. Compare them with the current version, then save again.",
+  STALE_VERSION: "This proposal changed after you opened it. Nothing was approved. Reload and review the current version.",
+  SELF_APPROVAL: "You cannot decide on a proposal that you own or edited. Ask another approver.",
+  ALREADY_DECIDED: "A decision has already been recorded for this version. Nothing was changed.",
+  ALREADY_SUBMITTED: "This version has already been submitted for approval.",
+  NOT_READY: "This proposal still has unresolved items, so it was not submitted.",
+  CHECKLIST_INCOMPLETE: "Confirm every commercial term before submitting.",
+  COMMENT_REQUIRED: "Add a comment explaining the rejection.",
+  INVALID_DECISION: "Choose approve or reject.",
+  INVALID_INTAKE: "Client name and company name are required.",
+  KEY_REUSED: "This form was already submitted with different content. Reload the page and try again.",
+  HISTORY_IS_PERMANENT: "Saved history cannot be changed.",
+} as const;
+
+export type AppErrorCode = keyof typeof messages | "UNEXPECTED";
+
+export class AppError extends Error {
+  constructor(readonly code: AppErrorCode, message: string, readonly detail?: string) {
+    super(message);
+    this.name = "AppError";
+  }
+}
+
+type DatabaseError = { code?: string; message: string; details?: string | null };
+
+/** Turns a Supabase error into something safe to show. Unknown errors stay generic. */
+export function toAppError(error: DatabaseError): AppError {
+  if (error.code === "P0001" && Object.hasOwn(messages, error.message)) {
+    const code = error.message as keyof typeof messages;
+    return new AppError(code, messages[code], error.details ?? undefined);
+  }
+  return new AppError("UNEXPECTED", "Something went wrong and the change was not confirmed. Reload to see what was saved before trying again.");
+}

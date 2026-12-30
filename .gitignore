@@ -1,0 +1,25 @@
+# dependencies and build output
+node_modules/
+.next/
+out/
+*.tsbuildinfo
+next-env.d.ts
+
+# secrets: every .env file except the example
+.env*
+!.env.example
+*.pem
+
+# test output
+coverage/
+playwright-report/
+test-results/
+/tests/.auth/
+
+# tools and system
+.vercel/
+.DS_Store
+npm-debug.log*
+
+# personal agent settings
+.claude/settings.local.json

@@ -1,0 +1,87 @@
+import { randomBytes, randomUUID } from "node:crypto";
+import { createClient, type SupabaseClient } from "@supabase/supabase-js";
+import pg from "pg";
+
+const url = process.env.NEXT_PUBLIC_SUPABASE_URL!;
+const options = { auth: { persistSession: false, autoRefreshToken: false } };
+
+export const admin = createClient(url, process.env.SUPABASE_SECRET_KEY!, options);
+export const newVisitor = () => createClient(url, process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY!, options);
+
+export type TestUser = { id: string; client: SupabaseClient };
+
+/** A real Supabase account, signed in with a password that exists only for this run. */
+export async function signedInUser(label: string, role: "salesperson" | "approver"): Promise<TestUser> {
+  const email = `test-${label}-${randomUUID().slice(0, 8)}@example.com`;
+  const password = randomBytes(18).toString("base64url");
+  // The role in user_metadata must be ignored by the database.
+  const created = await admin.auth.admin.createUser({
+    email, password, email_confirm: true, user_metadata: { full_name: `Test ${label}`, role: "approver" },
+  });
+  if (created.error) throw created.error;
+  if (role === "approver") await setRole(created.data.user.id, role);
+  const client = newVisitor();
+  const { error } = await client.auth.signInWithPassword({ email, password });
+  if (error) throw error;
+  return { id: created.data.user.id, client };
+}
+
+export async function setRole(id: string, role: "salesperson" | "approver") {
+  const { data, error } = await admin.from("profiles").update({ role }).eq("id", id).select("id");
+  if (error || data.length !== 1) throw error ?? new Error("Profile not found");
+}
+
+/** Direct database access, used only to inject faults and inspect results. */
+export async function withDatabase<T>(work: (db: pg.Client) => Promise<T>): Promise<T> {
+  const db = new pg.Client({ connectionString: process.env.SUPABASE_DB_URL, ssl: { rejectUnauthorized: false } });
+  await db.connect();
+  try {
+    return await work(db);
+  } finally {
+    await db.end();
+  }
+}
+
+export const intake = {
+  client_name: "Amara Cole", client_email: "amara@example.com", company_name: "Test Harbour Ltd",
+  date_of_call: "2026-12-20", salesperson_name: "Test Seller", client_needs_summary: "Orders are tracked by hand.",
+  project_scope: "An order tracking portal.", goals_and_objectives: "Fewer missed orders.", recommended_services: "Design and build.",
+};
+export const sections = {
+  introduction: "Thank you.", project_scope: "A portal.", recommended_approach: "Two phases.", deliverables: "- Portal",
+  timeline: "See confirmed term.", pricing: "See confirmed term.", next_steps: "Reply to agree.",
+};
+export const terms = [
+  { id: "price", type: "price", status: "confirmed", value: { currency: "NGN", min_minor: 500000000, max_minor: 500000000 } },
+  { id: "timeline", type: "duration", status: "confirmed", value: { text: "8 weeks" } },
+];
+
+export async function createProposal(ownerId: string, key = randomUUID()): Promise<string> {
+  const { data, error } = await admin.rpc("create_proposal", { p_actor_id: ownerId, p_submission_key: key, p_intake: intake });
+  if (error) throw error;
+  return data[0].proposal_id;
+}
+
+export function saveVersion(actorId: string, proposalId: string, expected: number, changes: Record<string, unknown> = {}) {
+  return admin.rpc("save_version", {
+    p_actor_id: actorId, p_proposal_id: proposalId, p_expected_version: expected, p_change_kind: "manual_edit",
+    p_intake: intake, p_sections: sections, p_terms: terms, p_sources: [], p_flags: [], ...changes,
+  });
+}
+
+/** Creates a complete proposal and submits version 2 for approval. */
+export async function submittedProposal(owner: TestUser) {
+  const proposalId = await createProposal(owner.id);
+  const saved = await saveVersion(owner.id, proposalId, 1);
+  if (saved.error) throw saved.error;
+  const versionId: string = saved.data[0].version_id;
+  const submitted = await owner.client.rpc("submit_for_approval", {
+    p_proposal_id: proposalId, p_version_id: versionId, p_confirmed_term_ids: ["price", "timeline"],
+  });
+  if (submitted.error) throw submitted.error;
+  const version = await owner.client.from("proposal_versions").select("content_hash").eq("id", versionId).single();
+  if (version.error) throw version.error;
+  const requestId: string = submitted.data;
+  const decision = { p_request_id: requestId, p_version_id: versionId, p_content_hash: version.data.content_hash as string };
+  return { proposalId, versionId, requestId, decision };
+}
