@@ -38,6 +38,10 @@ export type IntakeResult =
   | { ok: true; intake: Intake; warnings: FieldMessages }
   | { ok: false; errors: FieldMessages; warnings: FieldMessages };
 
+export const labels: Record<IntakeField, string> = {
+  ...(Object.fromEntries(Object.entries(textFields).map(([name, { label }]) => [name, label])) as Record<TextField, string>),
+  price_type: "Price", currency: "Currency", price_min: "Lowest price", price_max: "Highest price",
+};
 export const limits = Object.fromEntries(Object.entries(textFields).map(([name, { max }]) => [name, max])) as Record<TextField, number>;
 
 // Spaces of every kind, including the invisible ones that trim() leaves behind.

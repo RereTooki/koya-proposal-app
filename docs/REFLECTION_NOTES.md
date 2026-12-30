@@ -35,6 +35,9 @@ Built so far. See `TEST_EVIDENCE.md` for which are proven.
 - **Audit logging fails:** the approval is undone rather than left unrecorded.
 - **Same form submitted twice:** the first proposal is returned.
 - **Proposal edited after submission:** the approver sees only the submitted version, including in the history.
+- **Reply lost while saving:** the form says it could not confirm the save. Saving again finds the first proposal.
+- **Session ends while typing:** the text stays, and saving works after signing in from another tab.
+- **Half-typed date:** browsers report it as blank, so the form asks the browser and refuses it.
 - **Windows line breaks:** counted once, so text at the limit is not refused.
 - **Call date near midnight:** judged by the date in Lagos, not the server's.
 
@@ -57,3 +60,7 @@ EmailJS was considered and dropped before any code was written, because its free
 The automated tests passed, but the approver's dashboard showed statuses of later, unsubmitted drafts. The tests checked that draft content was hidden, not the summary row. Recorded as finding F6.
 
 The root cause was one table holding both shared facts and private, changing ones. Writing the test first showed the audit history had the same fault, which the manual check had missed. Approvers now read only what was submitted.
+
+### Text lost when a session expired (30 Dec)
+
+The form kept its text when a session was missing, but lost it when the session was invalid. Clearing old cookies made the framework reload the page. The first fix covered one of two places that did this, and the repeated test caught the second. Lesson: test each way a failure can happen, not one example of it.

@@ -14,7 +14,7 @@ export async function login(_previous: LoginState, form: FormData): Promise<Logi
   const parsed = credentials.safeParse({ email, password: form.get("password") });
   if (!parsed.success) return { email, error: "Enter a valid email address and your password." };
 
-  const supabase = await createUserClient();
+  const supabase = await createUserClient({ writeCookies: true });
   const { error } = await supabase.auth.signInWithPassword(parsed.data);
   if (error) {
     if (error.status === 429) return { email, error: "Too many attempts. Wait a few minutes, then try again." };
@@ -28,7 +28,7 @@ export async function login(_previous: LoginState, form: FormData): Promise<Logi
 }
 
 export async function logout() {
-  const supabase = await createUserClient();
+  const supabase = await createUserClient({ writeCookies: true });
   await supabase.auth.signOut({ scope: "local" });
   redirect("/login");
 }

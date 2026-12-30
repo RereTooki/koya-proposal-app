@@ -1,5 +1,8 @@
 import type { Metadata } from "next";
+import Link from "next/link";
+import { z } from "zod";
 import { requireUser } from "@/lib/auth";
+import { labels, missingItems, type Intake } from "@/lib/intake/validate";
 import { createUserClient } from "@/lib/supabase/server";
 
 export const metadata: Metadata = { title: "Dashboard" };
@@ -18,14 +21,19 @@ const statusNames: Record<string, string> = {
 
 type Row = { id: string; company: string; client: string; status: string; version: number; date: string };
 
-export default async function DashboardPage() {
+export default async function DashboardPage({ searchParams }: { searchParams: Promise<{ created?: string | string[] }> }) {
   const user = await requireUser();
   const isApprover = user.role === "approver";
   const rows = isApprover ? await submissions() : await ownProposals();
+  const created = z.uuid().safeParse((await searchParams).created);
 
   return (
     <>
-      <h1 className="text-2xl font-semibold">{isApprover ? "Submitted proposals" : "Your proposals"}</h1>
+      {!isApprover && created.success && <DraftSaved proposalId={created.data} />}
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <h1 className="text-2xl font-semibold">{isApprover ? "Submitted proposals" : "Your proposals"}</h1>
+        {!isApprover && <Link href="/proposals/new" className="rounded-md bg-teal-800 px-4 py-2 font-medium text-white hover:bg-teal-900">New proposal</Link>}
+      </div>
       {rows.length === 0 ? (
         <p className="mt-6 text-stone-600">
           {isApprover ? "No proposals have been submitted for approval." : "You have no proposals yet."}
@@ -51,6 +59,22 @@ export default async function DashboardPage() {
         </div>
       )}
     </>
+  );
+}
+
+/** Confirms a new draft by reading it back, so the message cannot appear for something that was not saved. */
+async function DraftSaved({ proposalId }: { proposalId: string }) {
+  const supabase = await createUserClient();
+  const { data } = await supabase.from("proposal_versions").select("intake").eq("proposal_id", proposalId)
+    .order("version_number", { ascending: false }).limit(1).maybeSingle();
+  const intake = data?.intake as Intake | undefined;
+  if (!intake?.estimated_pricing) return null;
+  const missing = missingItems(intake, "submit").map((item) => (item === "price" ? "Price" : labels[item]));
+  return (
+    <div role="status" className="mb-6 rounded-md border border-teal-300 bg-teal-50 px-4 py-3 text-teal-950">
+      <p className="font-medium">Draft saved for {intake.company_name}. It has not been submitted for approval.</p>
+      {missing.length > 0 && <p className="mt-1 text-sm">Still needed before submission: {missing.join(", ")}.</p>}
+    </div>
   );
 }
 

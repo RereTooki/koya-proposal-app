@@ -8,7 +8,7 @@ const options = { auth: { persistSession: false, autoRefreshToken: false } };
 export const admin = createClient(url, process.env.SUPABASE_SECRET_KEY!, options);
 export const newVisitor = () => createClient(url, process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY!, options);
 
-export type TestUser = { id: string; client: SupabaseClient };
+export type TestUser = { id: string; client: SupabaseClient; email: string; password: string };
 
 /** A real Supabase account, signed in with a password that exists only for this run. */
 export async function signedInUser(label: string, role: "salesperson" | "approver"): Promise<TestUser> {
@@ -23,7 +23,7 @@ export async function signedInUser(label: string, role: "salesperson" | "approve
   const client = newVisitor();
   const { error } = await client.auth.signInWithPassword({ email, password });
   if (error) throw error;
-  return { id: created.data.user.id, client };
+  return { id: created.data.user.id, client, email, password };
 }
 
 export async function setRole(id: string, role: "salesperson" | "approver") {

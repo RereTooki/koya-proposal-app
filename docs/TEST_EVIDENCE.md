@@ -25,14 +25,14 @@ This is the single master record for every planned test. Expected results were w
 
 | Test case | Expected result | Actual result | Passed? | Notes or fix made |
 |---|---|---|---|---|
-| T10 [P1] Empty form | An error for each required field; nothing saved | Shared rules only, unit test, 30 Dec: a missing client or company name each gives its own error | Partial | Form in step 2.3. tests/unit/intake.test.ts |
-| T11 [P2] Whitespace-only fields | Treated as empty | Shared rules only, unit test, 30 Dec: spaces, tabs, line breaks and invisible spaces all count as empty | Partial | Form in step 2.3. tests/unit/intake.test.ts |
-| T12 [P1] Invalid client email | Rejected by client and server | Shared rules only, unit test, 30 Dec: 8 invalid addresses refused, 2 valid ones accepted | Partial | Form in step 2.3. tests/unit/intake.test.ts. The same function is written for browser and server, but neither calls it yet |
-| T13 [P1] Price without currency | Draft allowed; submission blocked | Database level, real Supabase, 30 Dec: saved, but submission was refused. Shared rules: a price without a currency is kept and listed as missing | Partial | Form in step 2.3. tests/unit/intake.test.ts |
-| T14 [P1] Fixed price, range and reversed range | First two are kept exactly; reversed range is rejected | Shared rules only, unit test, 30 Dec: fixed prices and ranges exact in all four currencies; reversed range refused. Real Supabase: amounts read back identical | Partial | Form in step 2.3. tests/unit/intake.test.ts, tests/integration/intake.test.ts |
-| T15 [P2] Notes at and over the limit | Accepted at the limit; rejected over it with the count | Shared rules only, unit test, 30 Dec: every text limit accepts the maximum and refuses one more, stating the count | Partial | Form in step 2.3. tests/unit/intake.test.ts |
-| T103 [P1] Call date: impossible, future, today and very old | First two refused; today accepted; over 90 days old warns but saves | Shared rules only, unit test, 30 Dec: all as expected, using the date in Lagos | Partial | Form in step 2.3. tests/unit/intake.test.ts |
-| T16 [P1] Same form submitted twice | One proposal exists | Database level, real Supabase, 30 Dec: two simultaneous submissions returned one proposal; changed content was refused | Partial | Form in Phase 2 |
+| T10 [P1] Empty form | An error for each required field; nothing saved | Edge browser and real Supabase, 30 Dec: both names were explained, focus moved to the summary, and no request was sent | Yes | tests/browser/intake-form.spec.ts |
+| T11 [P2] Whitespace-only fields | Treated as empty | Edge browser and real Supabase, 30 Dec: spaces and invisible spaces in both names were treated as empty. Other fields by unit test | Yes | tests/browser/intake-form.spec.ts, tests/unit/intake.test.ts |
+| T12 [P1] Invalid client email | Rejected by client and server | Edge browser and real Supabase, 30 Dec: refused in the form. The same data sent straight to the server was also refused, and nothing was saved | Yes | tests/browser/intake-form.spec.ts |
+| T13 [P1] Price without currency | Draft allowed; submission blocked | Edge browser and real Supabase, 30 Dec: draft saved with no currency and listed as needing a price. The database then refused submission with NO_CONFIRMED_PRICE | Partial | tests/browser/intake-form.spec.ts. The submit button is built in Phase 4 |
+| T14 [P1] Fixed price, range and reversed range | First two are kept exactly; reversed range is rejected | Edge browser and real Supabase, 30 Dec: a range of ₦5,000,000.05 to ₦7,500,000 was stored exactly; a reversed range was refused. Other currencies and fixed prices by unit test | Yes | tests/browser/intake-form.spec.ts. An amount hidden by choosing 'Not known yet' is not saved |
+| T15 [P2] Notes at and over the limit | Accepted at the limit; rejected over it with the count | Edge browser and real Supabase, 30 Dec: 5,000 characters saved; 5,001 refused, stating the count. Every other limit by unit test | Yes | tests/browser/intake-form.spec.ts. First run failed, see F9 |
+| T103 [P1] Call date: impossible, future, today and very old | First two refused; today accepted; over 90 days old warns but saves | Edge browser and real Supabase, 30 Dec: future and half-typed dates refused; an old date warned and saved. Impossible dates and midnight in Lagos by unit test | Yes | tests/browser/intake-form.spec.ts |
+| T16 [P1] Same form submitted twice | One proposal exists | Edge browser and real Supabase, 30 Dec: a double click sent one request. After a lost reply, saving again found the first proposal. One proposal existed each time | Yes | tests/browser/intake-form.spec.ts, tests/integration/approval.test.ts |
 | T17 [P2] Refresh with unsaved edits | Warning shown; edits can be recovered | Not Run | - | Phase 2 |
 | T18 [P1] Two sessions save the same version | First saves; second gets a conflict and keeps its text | Database level, real Supabase, 30 Dec: one save succeeded; the other got VERSION_CONFLICT | Partial | Browser in Phase 2 |
 
@@ -75,14 +75,14 @@ This is the single master record for every planned test. Expected results were w
 | Test case | Expected result | Actual result | Passed? | Notes or fix made |
 |---|---|---|---|---|
 | T40 [P0] Owner approves their own proposal | Refused by the database | Real Supabase, 30 Dec: a salesperson got NOT_ALLOWED. An owner later promoted to approver got SELF_APPROVAL. The request stayed pending | Yes | Phase 1. tests/integration/approval.test.ts |
-| T41 [P0] Signed-out access to pages, API and files | No data is returned | Database level, real Supabase: all five tables and the approval queue refused signed-out access. Pages: redirected to sign-in, with no dashboard content | Partial | Files in Phase 5; new tables and API routes as added |
+| T41 [P0] Signed-out access to pages, API and files | No data is returned | Real Supabase, 30 Dec: all five tables and the approval queue refused signed-out access. The dashboard and form redirected to sign-in, and the save action saved nothing | Partial | Files in Phase 5; new tables and API routes as added |
 | T42 [P0] Salesperson opens another's proposal by ID | Not found | Database level, real Supabase, 30 Dec: no rows were returned, and saving or submitting returned NOT_FOUND | Partial | Browser in Phase 2 |
 | T43 [P1] Approver opens an unsubmitted draft | Not found | Database level, real Supabase, 30 Dec: the draft was hidden. Built app: the draft was absent from the approver's dashboard | Partial | Opening a proposal by its address: Phase 4. See T102 for finding F6 |
 | T44 [P1] Reject without, then with, a comment | Only the second is accepted | Database level, real Supabase, 30 Dec: a blank comment was refused; a real one was accepted | Partial | Browser in Phase 4 |
 | T45 [P0] Edit after approval | The old approval cannot authorise delivery | Database level, real Supabase, 30 Dec: the new version had no approval and the status left Approved | Partial | Delivery in Phase 6 |
 | T46 [P0] Stale tab approves an old version | Refused with an explanation | Database level, real Supabase, 30 Dec: refused with STALE_VERSION | Partial | Browser in Phase 4 |
 | T47 [P1] Two approvals at once | One decision is recorded | Real Supabase, 30 Dec: of two simultaneous approvals, one succeeded and one got ALREADY_DECIDED. One audit entry exists | Yes | Phase 1. tests/integration/approval.test.ts |
-| T48 [P0] Direct table write, role change or server-only function | Denied | Real Supabase, 30 Dec: writes to all five tables, a role change and server-only functions were denied. The server key could not rewrite history | Yes | Phase 1. First run failed, see F4. Repeat for every new table |
+| T48 [P0] Direct table write, role change or server-only function | Denied | Real Supabase, 30 Dec: writes to all five tables, a role change and server-only functions were denied. The server key could not rewrite history | Yes | Phase 1. First run failed, see F4. Step 2.3: a forged salesperson, owner and status were ignored; an approver and another website could not use the save action. Repeat for every new table and action |
 | T49 [P1] Client email changed after approval | Fresh approval is required | Not Run | - | Phase 4 |
 | T102 [P0] Proposal edited after submission, seen by an approver (finding F6) | Only the submitted version's details are visible, anywhere | Real Supabase, 30 Dec: failed before migration 0002, passed after. Built app: the later name was nowhere in the approver's dashboard response; the owner still saw it | Yes | tests/integration/submitted-view.test.ts. Dashboard checked over HTTP with real sign-ins. Repeat for each new approver page |
 | T61 [P0] [Simulated] Audit write fails during approval | Approval is undone | Real Supabase, 30 Dec: the approval failed, the request stayed pending, and a retry succeeded | Yes | Phase 1. Fault injected into the real test database, then removed |
@@ -123,12 +123,12 @@ This is the single master record for every planned test. Expected results were w
 
 | Test case | Expected result | Actual result | Passed? | Notes or fix made |
 |---|---|---|---|---|
-| T70 [P1] Script tags in notes, files and output | Shown as text; nothing runs | Real Supabase, 30 Dec: script tags in intake were stored as plain text | Partial | Display on the proposal page in step 2.4; files and AI output in Phases 3 and 5 |
-| T71 [P1] SQL injection or malformed request body | Stored as text or rejected; no damage | Real Supabase, 30 Dec: SQL-like text was stored as text. Shared rules: files, lists, objects and unstorable characters are refused | Partial | Malformed web requests in step 2.3 |
-| T73 [P1] Session expires while editing | Sign-in requested; text is kept | Not Run | - | Phase 2 |
+| T70 [P1] Script tags in notes, files and output | Shown as text; nothing runs | Edge browser and real Supabase, 30 Dec: script and image tags in names and scope were stored and shown as text on the dashboard; nothing ran | Partial | tests/browser/intake-form.spec.ts. Proposal page in step 2.4; files and AI output in Phases 3 and 5 |
+| T71 [P1] SQL injection or malformed request body | Stored as text or rejected; no damage | Edge browser and real Supabase, 30 Dec: SQL text was stored as text. 11 malformed requests and 6 with invalid values saved nothing | Yes | tests/browser/intake-form.spec.ts. First run failed, see F9. Repeat for each new action |
+| T73 [P1] Session expires while editing | Sign-in requested; text is kept | Edge browser and real Supabase, 30 Dec: on the new form, a missing or invalid session kept the text, and saving worked after signing in. A session due for renewal was renewed | Partial | tests/browser/intake-form.spec.ts. First runs failed, see F8. Edit page in step 2.4 |
 | T74 [P2] [Simulated] Database unavailable | Clear error; never a false "saved" | Not Run | - | Phase 7 |
-| T75 [P0] Secret scan of the built browser code | No secrets found | Interim: fake secrets planted in the build settings did not appear in the browser code | Partial | Repeat every phase; final run in Phase 7 |
-| T76 [P0] Lint, type check and production build | All pass | Interim, 30 Dec: lint, type check and production build passed on Node 24.24.0 after fixes F1 and F2 | Partial | Repeat every phase; final run in Phase 7 |
+| T75 [P0] Secret scan of the built browser code | No secrets found | Interim, 30 Dec: the real test-project secrets were not in the browser code after adding the form, which uses the secret key on the server | Partial | Repeat every phase; final run in Phase 7 |
+| T76 [P0] Lint, type check and production build | All pass | Interim, 30 Dec: lint, type check and production build passed after step 2.3 | Partial | See F1, F2, F5, F7 and F10. Repeat every phase; final run in Phase 7 |
 | T77 [P0] [Live] Smoke test on the deployed site, both roles | Main journey works | Not Run | - | Phase 8 |
 | T81 [P1] Daily job run twice, and without its secret | No second effect; refused without the secret | Not Run | - | Phase 6 |
 
@@ -145,6 +145,9 @@ Failures found while testing, including those fixed straight away.
 | 30 Dec | F5, T76 type check | The fix for F4 failed the type check | The test's two possible values had different shapes | Gave the value one clear type. Type check and all 37 integration tests pass |
 | 30 Dec | F6, T43 (found by inspection, not by a test) | An approver can read the current company, client, status and version number of a proposal edited after it was submitted. Draft content stays hidden | The read rule covers the whole proposal row once any version has been submitted | **Fixed 30 Dec, migration 0002.** Approvers no longer read the live proposal row. They read submissions, built from the permanent version. The audit history had the same fault and was fixed too. See T102 |
 | 30 Dec | F7, T76 build and type check | The build stopped: two values in new code might be undefined. The page check could not run | Unit and integration tests do not check types | Handled both cases. Build, type check, all tests and the page check then passed |
+| 30 Dec | F8, T73 | With an invalid session, saving the form sent the user to sign-in and lost their text. Failed twice | App fault. Checking the user cleared the dead session's cookies, and Next.js reloads the page when a cookie changes during a save. The proxy then did the same | Only signing in and out may write cookies in the app, and the proxy leaves them alone when a save has no valid session. Passed on the third run |
+| 30 Dec | F9, T15 and T71 | Both browser tests failed on the first run | Test mistakes. T15 filled 2,499 line breaks, which takes about 25 seconds even on a blank page. T71 looked up SQL-like text through a web address, which Supabase's firewall blocked; the form itself had saved it | T15 uses fewer line breaks. T71 compares names after loading them |
+| 30 Dec | F10, T76 lint | One error in the browser test setup | A Playwright callback named "use" was mistaken for a React hook | Renamed it |
 
 ## Run history
 
@@ -171,3 +174,9 @@ Failures found while testing, including those fixed straight away.
 | 30 Dec | Full checks, second run | Node 24.24.0, real Supabase | Unit 90 of 90, integration 47 of 47, lint, type check and build passed |
 | 30 Dec | Dashboard of the built app, loaded with real sign-ins | Temporary script over HTTP, not a visible browser | 7 of 7 checks passed for approver, owner, other salesperson and signed-out visitor |
 | 30 Dec | Scan for the real test-project secrets | Browser code and 58 files to be committed | None found |
+| 30 Dec | Browser tests, first run | Production build, Edge, real Supabase | 16 of 19 passed. See F8 and F9 |
+| 30 Dec | Browser tests, second run | Same | 18 of 19 passed. F8 was only half fixed |
+| 30 Dec | Browser tests, third run | Same, with a session renewal test added | 20 of 20 passed |
+| 30 Dec | Full checks for step 2.3 | Node 24.24.0, real Supabase | Unit 90 of 90, integration 47 of 47, lint, type check and build passed |
+| 30 Dec | Form viewed at desktop and phone widths | Production build, Edge | Readable at both, with no sideways scrolling. See docs/screenshots |
+| 30 Dec | Scan for the real test-project secrets | Browser code and 65 files to be committed | None found |

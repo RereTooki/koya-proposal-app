@@ -27,7 +27,11 @@ export async function proxy(request: NextRequest) {
 
   const { data, error } = await supabase.auth.getUser();
   const { pathname, search } = request.nextUrl;
+  // Redirecting a save, or clearing its cookies, would reload the page and lose the form.
+  // Every action checks the user itself.
+  const isAction = request.method === "POST" && request.headers.has("next-action");
   const unavailable = error?.name === "AuthRetryableFetchError";
+  if (!data.user && isAction) return NextResponse.next({ request });
   if (!data.user && !unavailable && pathname !== "/login") {
     const login = new URL("/login", request.url);
     if (pathname !== "/") login.searchParams.set("next", pathname + search);

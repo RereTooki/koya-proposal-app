@@ -44,6 +44,17 @@ Row-level security controls reading. Nobody writes to tables directly: every cha
 - **Dates** use today's date in Lagos, wherever the server runs.
 - **Unknown values stay unknown.** Part of a price can be saved in a draft and is reported as missing. Contradictions are refused, not guessed at.
 
+## Saving a new proposal
+
+1. The form checks the fields and shows problems. It creates one submission key, kept for every attempt.
+2. The Server Action checks the signed-in user and role, then validates everything again. It takes the salesperson's name from the account.
+3. It calls `create_proposal` with the secret key, on the server only. The proposal, first version and audit entry are saved together.
+4. The dashboard reads the draft back before saying it was saved.
+
+If the reply is lost, saving again with the same key finds the first proposal. If the session has ended, the text stays on the page.
+
+**Cookies.** `src/proxy.ts` refreshes the session. Inside the app, only signing in and out write cookies, because a cookie change during a save makes Next.js reload the page.
+
 ## Email delivery (planned, Phase 6)
 
 PDF export and client links never depend on email. Resend's official Node.js SDK is used on the server only.

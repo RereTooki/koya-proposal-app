@@ -18,3 +18,5 @@
 | 14 | The client email text is built by our app, not stored with the provider | Stored text could change after approval | Wording changes need a code change |
 | 15 | Approvers read submissions, never the live proposal row | A row-level rule cannot hide single columns, and the live row changes with every edit | Approver pages must use the approval queue and version IDs |
 | 16 | A call date over 90 days old warns but is allowed | Old calls can be genuine; the usual cause is a typing mistake | 90 days is an assumption |
+| 17 | Playwright drives the installed Edge browser, for development only | Lost replies, double clicks and expired sessions can only be proven in a browser | One more development tool. Other browsers are not tested automatically |
+| 18 | The new form saves drafts only | Submission needs generated content and confirmed terms, which come later | None significant |
