@@ -13,7 +13,7 @@ If an outside limit prevents a live test, the limit is explained in `TEST_EVIDEN
 | Phase | Work | Tests |
 |---|---|---|
 | 1. Foundation | Setup, sign-in, roles, versions, approval rules, audit history | T40, T47, T48, T61; database part of T16, T18, T41-T46, T84 |
-| 2. Intake | Form, validation, editing, dashboard, proposal page, first deployment | T10-T18, T42, T70, T71, T73 |
+| 2. Intake | Form, validation, editing, dashboard, proposal page, first deployment | T10-T18, T42, T70, T71, T73, T102, T103 |
 | 3. Generation | Claude, runs, expiry, commercial terms, section regeneration | T01, T02, T04, T20-T29, T72, T86 |
 | 4. Approval and PDF | Checklist, review, export, client links | T43, T44, T46, T49-T54, T60, T84 |
 | 5. Materials | Direct upload, extraction, sources | T03, T30-T38, T82, T83, T85 |

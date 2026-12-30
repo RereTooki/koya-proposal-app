@@ -16,3 +16,5 @@
 | 12 | A database lock and a Resend idempotency key both guard against duplicates | The lock covers our app; the key covers lost responses | The key expires after 24 hours |
 | 13 | Delivery and bounce status comes only from signed webhooks or a recorded human check | A successful API call is not delivery | Webhooks need the deployed app for a live test |
 | 14 | The client email text is built by our app, not stored with the provider | Stored text could change after approval | Wording changes need a code change |
+| 15 | Approvers read submissions, never the live proposal row | A row-level rule cannot hide single columns, and the live row changes with every edit | Approver pages must use the approval queue and version IDs |
+| 16 | A call date over 90 days old warns but is allowed | Old calls can be genuine; the usual cause is a typing mistake | 90 days is an assumption |

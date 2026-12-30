@@ -6,9 +6,9 @@ Starts only after Phase 1 is saved to GitHub. Claude generation, approval screen
 
 | Step | Build | Done when |
 |---|---|---|
-| 2.0 | Read the bundled Next.js 16 guides for forms and server actions (see `AGENTS.md`) | - |
-| 2.1 | Migration `0002`: fix finding F6, so an approver sees only what was submitted | New real-Supabase test passes, and earlier tests still pass |
-| 2.2 | Shared validation rules and money and date handling, with unit tests | T11, T12, T14, T15 at unit level |
+| 2.0 (done 30 Dec) | Read the bundled Next.js 16 guides for forms and server actions (see `AGENTS.md`) | - |
+| 2.1 (done 30 Dec) | Migration `0002`: fix finding F6, so an approver sees only what was submitted | New real-Supabase test passes, and earlier tests still pass |
+| 2.2 (done 30 Dec) | Shared validation rules and money and date handling, with unit tests | T11, T12, T14, T15 at unit level |
 | 2.3 | New proposal form | T10, T12, T13, T16, T70, T71 |
 | 2.4 | Proposal page and editing, each save making a new version | T17, T18, T73 |
 | 2.5 | Version history: list, view, restore | Restore creates a new version; old ones never change |
@@ -22,11 +22,11 @@ Starts only after Phase 1 is saved to GitHub. Claude generation, approval screen
 | Client name, company name | Required, up to 120 characters | Save |
 | Needs summary, project scope | Up to 5,000 characters each | Generate |
 | Client email | Valid address | Submit |
-| Date of call | Real date, not in the future; old dates warn | Submit |
+| Date of call | Real date, not in the future; over 90 days old warns | Submit |
 | Salesperson name | Filled from the account, not typed | Submit |
 | Goals, recommended services | Up to 3,000 characters each | Submit |
-| Proposed timeline | Short text | Submit |
-| Pricing | Currency (NGN, USD, GBP, EUR) plus a fixed amount or a range; optional note | Submit |
+| Proposed timeline | Up to 200 characters | Submit |
+| Pricing | Currency (NGN, USD, GBP, EUR) plus a fixed amount or a range; optional note up to 500 characters | Submit |
 
 - Blank and whitespace-only values count as empty. Limits show a character count.
 - Money is stored as whole minor units (kobo, cents), never decimals.
@@ -53,4 +53,4 @@ Starts only after Phase 1 is saved to GitHub. Claude generation, approval screen
 
 ## Tests
 
-T10, T11, T12, T13, T14, T15, T16, T17, T18, T42, T43, T70, T71, T73, plus T41, T48, T75 and T76 repeated. Browser tests use real Supabase accounts. Results go in `TEST_EVIDENCE.md`. New tests are added if work shows another risk.
+T10, T11, T12, T13, T14, T15, T16, T17, T18, T42, T43, T70, T71, T73, T102, T103, plus T41, T48, T75 and T76 repeated. Browser tests use real Supabase accounts. Results go in `TEST_EVIDENCE.md`. New tests are added if work shows another risk.

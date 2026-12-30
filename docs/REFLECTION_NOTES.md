@@ -34,6 +34,9 @@ Built so far. See `TEST_EVIDENCE.md` for which are proven.
 - **Two approvals at once:** the proposal is locked, so one decision is recorded.
 - **Audit logging fails:** the approval is undone rather than left unrecorded.
 - **Same form submitted twice:** the first proposal is returned.
+- **Proposal edited after submission:** the approver sees only the submitted version, including in the history.
+- **Windows line breaks:** counted once, so text at the limit is not refused.
+- **Call date near midnight:** judged by the date in Lagos, not the server's.
 
 ## Model selection
 
@@ -52,3 +55,5 @@ EmailJS was considered and dropped before any code was written, because its free
 ### Access gap found by manual checking (30 Dec)
 
 The automated tests passed, but the approver's dashboard showed statuses of later, unsubmitted drafts. The tests checked that draft content was hidden, not the summary row. Recorded as finding F6.
+
+The root cause was one table holding both shared facts and private, changing ones. Writing the test first showed the audit history had the same fault, which the manual check had missed. Approvers now read only what was submitted.

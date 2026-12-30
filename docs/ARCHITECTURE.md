@@ -6,7 +6,7 @@ One Next.js application on Vercel. Supabase provides sign-in, the database and p
 
 | Action | Salesperson (owner) | Approver | Server |
 |---|---|---|---|
-| Read a proposal | Own only | Only once submitted | Yes |
+| Read a proposal | Own only | Submitted versions only | Yes |
 | Create or edit content | Through the server | No | After checking the owner |
 | Submit for approval | Yes | No | No |
 | Approve or reject | No | Yes, unless they own or edited it | No |
@@ -24,6 +24,8 @@ Row-level security controls reading. Nobody writes to tables directly: every cha
 | `approval_requests` | One request and decision per version |
 | `audit_events` | Permanent history of actions |
 
+`approval_queue` is a view with one row per submission. It takes names and version numbers from the submitted version, and the reader's own access rules apply to it. Approvers use it instead of `proposals`, which holds the owner's latest unsent edits. A submission replaced by a newer edit shows as Superseded, so an approver knows it can no longer be decided.
+
 *Planned:* `generation_runs` (Phase 3), `exports` and `client_links` (Phase 4), `materials` (Phase 5), `deliveries` (Phase 6).
 
 ## Why an approval cannot be reused
@@ -33,6 +35,14 @@ Row-level security controls reading. Nobody writes to tables directly: every cha
 3. Approving locks the proposal, then rechecks the version, hash and status.
 4. A newer version has no approval, so it cannot be delivered.
 5. The audit entry is written in the same transaction. If it fails, the approval is undone.
+
+## Intake validation
+
+`src/lib/intake/` holds one set of rules for the browser and the server. The browser uses them for quick feedback; the server's result decides what is saved.
+
+- **Money** is read digit by digit into whole minor units, never through decimals.
+- **Dates** use today's date in Lagos, wherever the server runs.
+- **Unknown values stay unknown.** Part of a price can be saved in a draft and is reported as missing. Contradictions are refused, not guessed at.
 
 ## Email delivery (planned, Phase 6)
 
