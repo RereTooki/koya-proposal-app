@@ -1,6 +1,6 @@
 import Link from "next/link";
-import { logout } from "@/app/login/actions";
 import { requireUser } from "@/lib/auth";
+import { SignOutButton } from "./account-menu";
 
 const roleNames = { salesperson: "Salesperson", approver: "Approver" };
 
@@ -13,9 +13,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
           <Link href="/dashboard" className="font-semibold text-teal-900">Koya Talent Proposals</Link>
           <div className="flex items-center gap-4 text-sm">
             <span>{user.full_name} <span className="text-stone-600">({roleNames[user.role]})</span></span>
-            <form action={logout}>
-              <button className="rounded-md border border-stone-300 px-3 py-1.5 hover:bg-stone-100">Sign out</button>
-            </form>
+            <SignOutButton userId={user.id} />
           </div>
         </div>
       </header>

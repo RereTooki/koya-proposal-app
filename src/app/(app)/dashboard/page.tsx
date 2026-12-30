@@ -2,24 +2,14 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { z } from "zod";
 import { requireUser } from "@/lib/auth";
-import { labels, missingItems, type Intake } from "@/lib/intake/validate";
+import { formatDateTime, statusNames } from "@/lib/format";
+import { readStoredIntake } from "@/lib/intake/stored";
+import { labels, missingItems } from "@/lib/intake/validate";
 import { createUserClient } from "@/lib/supabase/server";
 
 export const metadata: Metadata = { title: "Dashboard" };
 
-const statusNames: Record<string, string> = {
-  draft: "Draft",
-  needs_clarification: "Needs clarification",
-  ready_for_review: "Ready for review",
-  pending_approval: "Pending approval",
-  pending: "Pending approval",
-  approved: "Approved",
-  rejected: "Rejected",
-  // A submission that the owner replaced with a newer edit. It can no longer be decided.
-  superseded: "Superseded",
-};
-
-type Row = { id: string; company: string; client: string; status: string; version: number; date: string };
+type Row = { id: string; proposal: string; company: string; client: string; status: string; version: number; date: string };
 
 export default async function DashboardPage({ searchParams }: { searchParams: Promise<{ created?: string | string[] }> }) {
   const user = await requireUser();
@@ -47,11 +37,11 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
             <tbody>
               {rows.map((row) => (
                 <tr key={row.id} className="border-b border-stone-100 last:border-0">
-                  <td className="px-4 py-3 font-medium">{row.company}</td>
+                  <td className="px-4 py-3 font-medium"><Link href={`/proposals/${row.proposal}${isApprover ? `?version=${row.version}` : ""}`} className="text-teal-900 underline">{row.company}</Link></td>
                   <td className="px-4 py-3">{row.client}</td>
                   <td className="px-4 py-3">{statusNames[row.status] ?? row.status}</td>
                   <td className="px-4 py-3">{row.version}</td>
-                  <td className="px-4 py-3">{new Date(row.date).toLocaleString("en-GB", { timeZone: "Africa/Lagos", dateStyle: "medium", timeStyle: "short" })}</td>
+                  <td className="px-4 py-3">{formatDateTime(row.date)}</td>
                 </tr>
               ))}
             </tbody>
@@ -67,9 +57,9 @@ async function DraftSaved({ proposalId }: { proposalId: string }) {
   const supabase = await createUserClient();
   const { data } = await supabase.from("proposal_versions").select("intake").eq("proposal_id", proposalId)
     .order("version_number", { ascending: false }).limit(1).maybeSingle();
-  const intake = data?.intake as Intake | undefined;
-  if (!intake?.estimated_pricing) return null;
-  const missing = missingItems(intake, "submit").map((item) => (item === "price" ? "Price" : labels[item]));
+  if (!data) return null;
+  const intake = readStoredIntake(data.intake);
+  const missing = missingItems(intake, "submit").map((item) => (item === "price" ? labels.price_type : labels[item]));
   return (
     <div role="status" className="mb-6 rounded-md border border-teal-300 bg-teal-50 px-4 py-3 text-teal-950">
       <p className="font-medium">Draft saved for {intake.company_name}. It has not been submitted for approval.</p>
@@ -83,7 +73,7 @@ async function ownProposals(): Promise<Row[]> {
   const supabase = await createUserClient();
   const { data, error } = await supabase
     .from("proposals")
-    .select("id, company:company_name, client:client_name, status, version:current_version, date:updated_at")
+    .select("id, proposal:id, company:company_name, client:client_name, status, version:current_version, date:updated_at")
     .order("updated_at", { ascending: false })
     .limit(100);
   if (error) throw new Error("Could not load proposals");
@@ -95,7 +85,7 @@ async function submissions(): Promise<Row[]> {
   const supabase = await createUserClient();
   const { data, error } = await supabase
     .from("approval_queue")
-    .select("id:request_id, company:company_name, client:client_name, status, version:version_number, date:submitted_at")
+    .select("id:request_id, proposal:proposal_id, company:company_name, client:client_name, status, version:version_number, date:submitted_at")
     .order("submitted_at", { ascending: false })
     .limit(100);
   if (error) throw new Error("Could not load submissions");

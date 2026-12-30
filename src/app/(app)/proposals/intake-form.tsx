@@ -1,63 +1,130 @@
 "use client";
 
-import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState, useSyncExternalStore, useTransition, type FormEvent, type ReactNode } from "react";
+import { formatDateTime } from "@/lib/format";
+import { draftKey, readDraft, removeDraft, writeDraft } from "@/lib/intake/draft-storage";
+import { blankValues, choiceLabel, describeChoice, hasChanges, mergeLatest, visibleValues, type Conflicts, type Values } from "@/lib/intake/form-values";
 import { currencies, formatMoney, parseMoney, type Currency } from "@/lib/intake/money";
 import { cleanText, labels, limits, validateIntake, type FieldMessages, type IntakeField } from "@/lib/intake/validate";
-import { createProposal, type CreateResult } from "./actions";
+import { createProposal, saveProposal, type SaveFailure, type SaveResult } from "./actions";
+import { useLeaveWarning } from "./unsaved-changes";
 
-type Values = Record<IntakeField, string>;
-type Failure = Extract<CreateResult, { ok: false }>;
-
-const blank: Values = {
-  client_name: "", company_name: "", client_email: "", date_of_call: "", client_needs_summary: "", project_scope: "",
-  goals_and_objectives: "", recommended_services: "", proposed_timeline: "", price_type: "", currency: "", price_min: "", price_max: "", pricing_note: "",
+type Props = {
+  userId: string;
+  salespersonName: string;
+  /** Left out for a new proposal. */
+  proposal?: { id: string; version: number; values: Values };
 };
+type FormState = { values: Values; base: Values; version: number | null; conflicts: Conflicts; submissionKey: string | null; notice: string | null };
+
 const currencyNames: Record<Currency, string> = { NGN: "Nigerian naira", USD: "US dollar", GBP: "British pound", EUR: "Euro" };
 const priceTypes = [["", "Not known yet"], ["fixed", "Fixed price"], ["range", "Price range"]] as const;
 const boxClass = "block w-full rounded-md border bg-white px-3 py-2 focus:outline-2 focus:outline-offset-1 focus:outline-teal-700 disabled:bg-stone-100";
 
-/** Amounts that are hidden by the chosen price type are not sent. */
-function visibleValues(values: Values): Values {
-  if (values.price_type === "") return { ...values, currency: "", price_min: "", price_max: "" };
-  return values.price_type === "fixed" ? { ...values, price_max: "" } : values;
-}
-
 const neverChanges = () => () => {};
 
-export function IntakeForm({ salespersonName }: { salespersonName: string }) {
-  const router = useRouter();
-  // Until the page's code has loaded, a submit would reload the page and lose the text.
+/** Unsaved text can only be read in the browser, so the form is locked until the browser has loaded it. */
+export function IntakeForm(props: Props) {
   const ready = useSyncExternalStore(neverChanges, () => true, () => false);
-  const [values, setValues] = useState(blank);
+  return <EditableForm key={ready ? "ready" : "loading"} ready={ready} {...props} />;
+}
+
+function openForm({ userId, proposal }: Props, ready: boolean): FormState {
+  const saved = proposal?.values ?? blankValues;
+  const version = proposal?.version ?? null;
+  const fresh = { values: saved, base: saved, version, conflicts: {}, submissionKey: null, notice: null };
+  const draft = ready ? readDraft(draftKey(userId, proposal?.id ?? null)) : null;
+  if (!draft) return fresh;
+  const notice = `Your unsaved changes from ${formatDateTime(draft.savedAt)} have been restored. They are not saved yet.`;
+  if (draft.version === version) return { ...fresh, values: draft.values, conflicts: draft.conflicts, submissionKey: draft.submissionKey, notice };
+  const merged = mergeLatest(draft.base, draft.values, saved, draft.conflicts);
+  return hasChanges(merged.values, saved)
+    ? { ...fresh, ...merged, notice: `${notice} Version ${version} was saved in the meantime, and has been combined with them.` }
+    : fresh;
+}
+
+function EditableForm({ ready, ...props }: Props & { ready: boolean }) {
+  const { userId, salespersonName, proposal } = props;
+  const router = useRouter();
+  const [form, setForm] = useState(() => openForm(props, ready));
   const [attempts, setAttempts] = useState(0);
   const [serverErrors, setServerErrors] = useState<FieldMessages>({});
-  const [failure, setFailure] = useState<Failure | null>(null);
-  const [saved, setSaved] = useState(false);
+  const [failure, setFailure] = useState<SaveFailure | null>(null);
+  const [closed, setClosed] = useState(false);
   const [pending, startSaving] = useTransition();
-  const submissionKey = useRef<string | null>(null);
   const saving = useRef(false);
   const summary = useRef<HTMLDivElement>(null);
+  const { values, base, version, conflicts, submissionKey, notice } = form;
+  const conflictList = Object.entries(conflicts) as [IntakeField, Partial<Values>][];
+  const storageKey = draftKey(userId, proposal?.id ?? null);
+  const changed = hasChanges(values, base);
 
   const check = validateIntake(visibleValues(values));
   const errors: FieldMessages = attempts === 0 ? {} : { ...serverErrors, ...(check.ok ? {} : check.errors) };
   const errorList = Object.entries(errors) as [IntakeField, string][];
-  const locked = pending || saved;
+  const locked = !ready || pending || closed;
 
   useEffect(() => {
     if (attempts > 0) summary.current?.focus();
   }, [attempts]);
 
+  useEffect(() => {
+    if (!ready || closed) return;
+    if (!changed) removeDraft(storageKey);
+    else writeDraft(storageKey, { values, base, version, conflicts, submissionKey: submissionKey ?? crypto.randomUUID(), savedAt: Date.now() });
+  }, [ready, closed, changed, storageKey, values, base, version, conflicts, submissionKey]);
+  useLeaveWarning(changed && !closed);
+
   function change(name: IntakeField, value: string) {
-    setValues((current) => ({ ...current, [name]: value }));
+    setForm((current) => ({ ...current, values: { ...current.values, [name]: value } }));
     setServerErrors((current) => ({ ...current, [name]: undefined }));
   }
 
-  function fail(result: Failure) {
+  function fail(result: SaveFailure) {
     setFailure(result);
     setServerErrors(result.errors ?? {});
     setAttempts((count) => count + 1);
+  }
+
+  /** Leaves on purpose, so nothing is kept in the browser. */
+  function leave(href: string) {
+    setClosed(true);
+    removeDraft(storageKey);
+    router.push(href);
+  }
+
+  function cancel() {
+    if (!changed || window.confirm("Discard your unsaved changes? This cannot be undone.")) leave(proposal ? `/proposals/${proposal.id}` : "/dashboard");
+  }
+
+  function discard() {
+    if (!window.confirm("Discard your unsaved changes? This cannot be undone.")) return;
+    setForm((current) => ({ ...current, values: base, conflicts: {}, submissionKey: null, notice: null }));
+    setFailure(null);
+    setServerErrors({});
+    setAttempts(0);
+  }
+
+  function loadLatest(keepMine: boolean) {
+    const latest = failure?.conflict;
+    if (!latest) return;
+    if (!keepMine && !window.confirm(`Discard your changes and load version ${latest.version}? This cannot be undone.`)) return;
+    const merged = keepMine ? mergeLatest(base, values, latest.values) : { values: latest.values, conflicts: {} };
+    setForm((current) => ({
+      ...current, ...merged, base: latest.values, version: latest.version,
+      notice: keepMine ? `Version ${latest.version} is loaded with your changes added. Check the form, then save.` : `Version ${latest.version} is loaded.`,
+    }));
+    setFailure(null);
+    setServerErrors({});
+    setAttempts(0);
+  }
+
+  function resolve(name: IntakeField, takeTheirs: boolean) {
+    setForm((current) => {
+      const { [name]: theirs, ...rest } = current.conflicts;
+      return { ...current, conflicts: rest, values: takeTheirs ? { ...current.values, ...theirs } : current.values };
+    });
   }
 
   function submit(event: FormEvent<HTMLFormElement>) {
@@ -70,21 +137,27 @@ export function IntakeForm({ salespersonName }: { salespersonName: string }) {
       return fail({ ok: false, message: "Nothing was saved. Correct the fields below.", errors: dateError });
     }
 
+    if (conflictList.length > 0) return fail({ ok: false, message: "Nothing was saved. First choose which text to keep below." });
+    if (proposal && !changed) return fail({ ok: false, message: "There are no changes to save." });
+
     saving.current = true;
     setFailure(null);
-    submissionKey.current ??= crypto.randomUUID();
-    const request = { submissionKey: submissionKey.current, values: visibleValues(values) };
+    // Kept with the unsaved text, so a repeat is recognised even after a refresh.
+    const key = submissionKey ?? crypto.randomUUID();
+    if (!submissionKey) setForm((current) => ({ ...current, submissionKey: key }));
+    const content = { userId, values: visibleValues(values) };
     startSaving(async () => {
-      let result: CreateResult;
+      let result: SaveResult;
       try {
-        result = await createProposal(request);
+        result = await (proposal
+          ? saveProposal({ ...content, proposalId: proposal.id, expectedVersion: version })
+          : createProposal({ ...content, submissionKey: key }));
       } catch {
-        result = { ok: false, message: "The connection was lost, so we could not confirm that this was saved. Your text is still here. Save again: this will not create a second proposal." };
+        result = { ok: false, message: "The connection was lost, so we could not confirm that this was saved. Your text is still here. Save again: this will not save it twice." };
       }
       if (result.ok) {
-        // Stay locked until the dashboard replaces this page.
-        setSaved(true);
-        router.push(`/dashboard?created=${result.proposalId}`);
+        // Stay locked until the next page replaces this one.
+        leave(result.href);
       } else {
         saving.current = false;
         fail(result);
@@ -128,7 +201,8 @@ export function IntakeForm({ salespersonName }: { salespersonName: string }) {
   const toSubmit = "Needed before submission";
 
   return (
-    <form onSubmit={submit} method="post" noValidate className="mt-6 space-y-6">
+    <form onSubmit={submit} method="post" noValidate className="mt-2 space-y-6">
+      {version && <p className="text-stone-600">You are editing version {version}. Saving creates a new version and keeps this one.</p>}
       {failure && (
         <div ref={summary} tabIndex={-1} role="alert" className="rounded-md border border-red-300 bg-red-50 px-4 py-3 text-red-900">
           <p className="font-medium">{failure.message}</p>
@@ -138,7 +212,36 @@ export function IntakeForm({ salespersonName }: { salespersonName: string }) {
               {errorList.map(([name, message]) => message && <li key={name}><a href={`#${name}`} className="underline">{message}</a></li>)}
             </ul>
           )}
+          {failure.conflict && (
+            <div className="mt-2 text-sm">
+              <p>Version {failure.conflict.version} was saved by {failure.conflict.savedBy}, on {formatDateTime(failure.conflict.savedAt)}.</p>
+              <div className="mt-3 flex flex-wrap gap-3">
+                <button type="button" onClick={() => loadLatest(true)} className="rounded-md bg-teal-800 px-4 py-2 font-medium text-white hover:bg-teal-900">Load version {failure.conflict.version} and add my changes</button>
+                <button type="button" onClick={() => loadLatest(false)} className="rounded-md border border-stone-400 bg-white px-4 py-2 text-stone-900 hover:bg-stone-100">Discard my changes</button>
+              </div>
+            </div>
+          )}
         </div>
+      )}
+      {notice && !failure?.conflict && (
+        <div role="status" className="flex flex-wrap items-center justify-between gap-3 rounded-md border border-teal-300 bg-teal-50 px-4 py-3 text-teal-950">
+          <p>{notice}</p>
+          {changed && <button type="button" onClick={discard} disabled={locked} className="text-sm underline">Discard unsaved changes</button>}
+        </div>
+      )}
+      {conflictList.length > 0 && (
+        <section aria-label="Choose which text to keep" className="space-y-4 rounded-md border border-amber-300 bg-amber-50 p-4 text-amber-950">
+          <p className="font-medium">You and version {version} both changed the items below. Choose which to keep.</p>
+          {conflictList.map(([name, theirs]) => (
+            <div key={name} role="group" aria-label={choiceLabel(name)} className="border-t border-amber-200 pt-3">
+              <p className="font-medium">{choiceLabel(name)}</p>
+              <div className="mt-2 grid gap-3 sm:grid-cols-2">
+                <Choice title="Yours" text={describeChoice(name, values)} action="Keep mine" onChoose={() => resolve(name, false)} />
+                <Choice title={`Version ${version}`} text={describeChoice(name, theirs)} action={`Use version ${version}`} onChoose={() => resolve(name, true)} />
+              </div>
+            </div>
+          ))}
+        </section>
       )}
 
       <Section title="Client and call">
@@ -198,15 +301,26 @@ export function IntakeForm({ salespersonName }: { salespersonName: string }) {
       </Section>
 
       <div className="flex flex-wrap items-center gap-4 border-t border-stone-200 pt-5">
-        <button disabled={!ready || locked} className="rounded-md bg-teal-800 px-5 py-2.5 font-medium text-white hover:bg-teal-900 disabled:opacity-60">
-          {locked ? "Saving…" : "Save draft"}
+        <button disabled={locked} className="rounded-md bg-teal-800 px-5 py-2.5 font-medium text-white hover:bg-teal-900 disabled:opacity-60">
+          {pending || closed ? "Saving…" : proposal ? "Save new version" : "Save draft"}
         </button>
-        <Link href="/dashboard" className="rounded-md px-3 py-2.5 text-teal-900 underline">Cancel</Link>
+        <button type="button" onClick={cancel} disabled={locked} className="rounded-md px-3 py-2.5 text-teal-900 underline">Cancel</button>
         <p className="basis-full text-sm text-stone-600">
-          Saving a draft keeps it private to you. It does not submit the proposal for approval or send anything to the client.
+          {proposal ? "Saving keeps your changes private to you. It does not" : "Saving a draft keeps it private to you. It does not"}{" "}
+          submit the proposal for approval or send anything to the client.
         </p>
       </div>
     </form>
+  );
+}
+
+function Choice({ title, text, action, onChoose }: { title: string; text: string; action: string; onChoose: () => void }) {
+  return (
+    <div className="flex flex-col rounded-md border border-stone-300 bg-white p-3 text-stone-900">
+      <p className="text-sm text-stone-600">{title}</p>
+      <p className="mt-1 max-h-48 grow overflow-y-auto whitespace-pre-wrap wrap-anywhere">{text}</p>
+      <button type="button" onClick={onChoose} className="mt-3 self-start rounded-md border border-stone-400 px-3 py-1.5 text-sm hover:bg-stone-100">{action}</button>
+    </div>
   );
 }
 

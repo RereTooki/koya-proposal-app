@@ -3,23 +3,29 @@ import { signedInUser, type TestUser } from "../integration/helpers";
 
 type Session = TestUser & { cookies: Awaited<ReturnType<BrowserContext["cookies"]>> };
 
+/** Fills in the real sign-in page. */
+export async function fillSignIn(page: Page, user: TestUser) {
+  await page.getByLabel("Email address").fill(user.email);
+  await page.getByLabel("Password").fill(user.password);
+  await page.getByRole("button", { name: "Sign in" }).click();
+}
+
 /** Creates a throwaway account and signs in through the real sign-in page. */
 async function signIn(browser: Browser, baseURL: string, label: string, role: "salesperson" | "approver"): Promise<Session> {
   const user = await signedInUser(label, role);
   const context = await browser.newContext({ baseURL });
   const page = await context.newPage();
   await page.goto("/login");
-  await page.getByLabel("Email address").fill(user.email);
-  await page.getByLabel("Password").fill(user.password);
-  await page.getByRole("button", { name: "Sign in" }).click();
+  await fillSignIn(page, user);
   await page.waitForURL("**/dashboard");
   const cookies = await context.cookies();
   await context.close();
   return { ...user, cookies };
 }
 
-export const test = base.extend<{ form: Page }, { seller: Session; approver: Session }>({
+export const test = base.extend<{ form: Page }, { seller: Session; otherSeller: Session; approver: Session }>({
   seller: [async ({ browser }, provide, info) => provide(await signIn(browser, info.project.use.baseURL!, "browserseller", "salesperson")), { scope: "worker" }],
+  otherSeller: [async ({ browser }, provide, info) => provide(await signIn(browser, info.project.use.baseURL!, "browserother", "salesperson")), { scope: "worker" }],
   approver: [async ({ browser }, provide, info) => provide(await signIn(browser, info.project.use.baseURL!, "browserapprover", "approver")), { scope: "worker" }],
   /** The new proposal form, opened by a signed-in salesperson. */
   form: async ({ page, context, seller }, provide) => {

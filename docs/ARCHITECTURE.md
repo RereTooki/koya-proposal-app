@@ -53,6 +53,19 @@ Row-level security controls reading. Nobody writes to tables directly: every cha
 
 If the reply is lost, saving again with the same key finds the first proposal. If the session has ended, the text stays on the page.
 
+## Editing a proposal
+
+1. The edit page opens the current version. Only the owner can open it; everyone else gets "not found".
+2. The Server Action checks the session, that the account is the one that opened the form, and every field.
+3. It calls `save_version` with the version number that was opened. The database adds a new version, or refuses if a newer one exists. Old versions never change.
+4. Proposal text, sources and flags are carried over. A confirmed price or timeline becomes unconfirmed if its value in the form changed.
+
+**Conflicts.** The form keeps the typed text and offers to load the newer version. Fields changed on one side only are combined. For fields changed on both sides, the person must choose before saving.
+
+**Unsaved text** is kept in `sessionStorage`: one browser tab, one account, 12 hours. It is removed after saving, discarding or signing out. Text that is too old, or left by another account, is ignored and removed the next time a signed-in page opens in that tab.
+
+**What approvers see.** The proposal page reads `approval_queue` and the submitted version, never the live proposal row.
+
 **Cookies.** `src/proxy.ts` refreshes the session. Inside the app, only signing in and out write cookies, because a cookie change during a save makes Next.js reload the page.
 
 ## Email delivery (planned, Phase 6)

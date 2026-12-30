@@ -21,12 +21,12 @@ async function captureSave(page: Page, company: string) {
   const [request] = await Promise.all([page.waitForRequest(isAction), save(page).click()]);
   await expectSaved(page, company);
   const headers = await request.allHeaders();
-  const [body] = JSON.parse(request.postData()!) as [{ submissionKey: string; values: Record<string, unknown> }];
+  const [body] = JSON.parse(request.postData()!) as [{ userId: string; submissionKey: string; values: Record<string, unknown> }];
   const send = (data: string, changes: Record<string, string> = {}) => page.request.post("/proposals/new", {
     data, maxRedirects: 0,
     headers: { "next-action": headers["next-action"]!, "content-type": "text/plain;charset=UTF-8", accept: "text/x-component", origin: new URL(page.url()).origin, ...changes },
   });
-  const repeat = (values: Record<string, unknown>) => send(JSON.stringify([{ submissionKey: randomUUID(), values: { ...body.values, ...values } }]));
+  const repeat = (values: Record<string, unknown>) => send(JSON.stringify([{ ...body, submissionKey: randomUUID(), values: { ...body.values, ...values } }]));
   return { body, send, repeat };
 }
 
@@ -221,8 +221,8 @@ test("T71 SQL text is stored as text, and malformed requests save nothing", asyn
   const count = async () => (await seller.client.from("proposals").select("id", { count: "exact", head: true })).count;
   const before = await count();
   const key = randomUUID();
-  const bad = ["", "not json", "[]", "[null]", "[5]", "[[]]", "{}", JSON.stringify([{ submissionKey: "x", values: body.values }]),
-    JSON.stringify([{ submissionKey: key }]), JSON.stringify([{ submissionKey: key, values: null }]), JSON.stringify([{ submissionKey: key, values: "text" }])];
+  const bad = ["", "not json", "[]", "[null]", "[5]", "[[]]", "{}", JSON.stringify([{ ...body, submissionKey: "x" }]),
+    JSON.stringify([{ ...body, submissionKey: key, values: undefined }]), JSON.stringify([{ ...body, submissionKey: key, values: null }]), JSON.stringify([{ ...body, submissionKey: key, values: "text" }])];
   for (const response of await Promise.all(bad.map((data) => send(data)))) expect(await response.text()).not.toContain('"ok":true');
   for (const values of [{ client_name: { a: 1 } }, { client_name: ["x"] }, { project_scope: "a\0b" }, { currency: "JPY", price_type: "fixed" }, { date_of_call: "2026-02-30" }, { project_scope: "x".repeat(5001) }]) {
     expect(await (await repeat(values)).text()).toContain('"ok":false');
@@ -242,7 +242,7 @@ test("T48 the server ignores a forged salesperson, owner or status", async ({ fo
 
 test("T48 an approver cannot open the form or call its action, and another site cannot either", async ({ form, approver, browser, baseURL }) => {
   const { body, send } = await captureSave(form, newCompany());
-  const data = JSON.stringify([{ submissionKey: randomUUID(), values: body.values }]);
+  const data = JSON.stringify([{ ...body, submissionKey: randomUUID() }]);
   expect((await send(data, { origin: "https://evil.example" })).status()).toBeGreaterThanOrEqual(400);
 
   await form.context().clearCookies();
@@ -261,7 +261,7 @@ test("T41 signed out: the page redirects and the action saves nothing", async ({
   const { body, send } = await captureSave(form, newCompany());
   const company = newCompany();
   await form.context().clearCookies();
-  const response = await send(JSON.stringify([{ submissionKey: randomUUID(), values: { ...body.values, company_name: company } }]));
+  const response = await send(JSON.stringify([{ ...body, submissionKey: randomUUID(), values: { ...body.values, company_name: company } }]));
   expect(await response.text()).toContain("Your session has ended");
   expect(await savedProposals(seller, company)).toEqual([]);
   await form.goto("/proposals/new");

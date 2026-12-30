@@ -1,0 +1,133 @@
+import type { Metadata } from "next";
+import Link from "next/link";
+import { notFound } from "next/navigation";
+import { requireUser } from "@/lib/auth";
+import { formatDateTime, statusNames } from "@/lib/format";
+import { labels, missingItems } from "@/lib/intake/validate";
+import { IntakeDetails } from "../intake-details";
+import { getHistory, getOwnProposal, getSubmissions, getSubmittedIntake, readProposalId, type HistoryItem } from "./data";
+
+export const metadata: Metadata = { title: "Proposal" };
+
+type Props = { params: Promise<{ id: string }>; searchParams: Promise<{ saved?: string | string[]; version?: string | string[] }> };
+
+export default async function ProposalPage({ params, searchParams }: Props) {
+  const user = await requireUser();
+  const id = readProposalId((await params).id);
+  const { saved, version } = await searchParams;
+  const own = await getOwnProposal(id);
+  if (own) return <OwnerView proposal={own} saved={Number(saved) === own.current_version} />;
+  if (user.role !== "approver") notFound();
+  return <ApproverView id={id} version={Number(version)} />;
+}
+
+async function OwnerView({ proposal, saved }: { proposal: NonNullable<Awaited<ReturnType<typeof getOwnProposal>>>; saved: boolean }) {
+  const { id, intake, status, current_version } = proposal;
+  const missing = missingItems(intake, "submit").map((item) => (item === "price" ? labels.price_type : labels[item]));
+  return (
+    <div className="space-y-6">
+      {saved && (
+        <p role="status" className="rounded-md border border-teal-300 bg-teal-50 px-4 py-3 font-medium text-teal-950">
+          Version {current_version} saved. {current_version > 1 && "Earlier versions are kept unchanged."}
+        </p>
+      )}
+      <Heading company={intake.company_name} client={intake.client_name} status={status} version={current_version} date={`Updated ${formatDateTime(proposal.updated_at)}`}>
+        <Link href={`/proposals/${id}/edit`} className="rounded-md bg-teal-800 px-4 py-2 font-medium text-white hover:bg-teal-900">Edit</Link>
+      </Heading>
+      {(status === "draft" || status === "needs_clarification") && (
+        <section aria-label="Needed before submission" className="rounded-md border border-amber-300 bg-amber-50 px-4 py-3 text-amber-950">
+          <h2 className="font-medium">{missing.length > 0 ? "Needed before submission" : "All call details are recorded"}</h2>
+          {missing.length > 0 && <ul className="mt-1 list-disc pl-5">{missing.map((name) => <li key={name}>{name}</li>)}</ul>}
+          <p className="mt-1 text-sm">
+            {proposal.hasText ? "Every price, timeline and other commitment must also be confirmed." : "The proposal text has not been written yet. It is also needed before submission."}
+          </p>
+        </section>
+      )}
+      <IntakeDetails intake={intake} />
+      <History id={id} />
+    </div>
+  );
+}
+
+async function ApproverView({ id, version }: { id: string; version: number }) {
+  const submissions = await getSubmissions(id);
+  const shown = submissions.find((item) => item.version_number === version) ?? submissions[0];
+  if (!shown) notFound();
+  const intake = await getSubmittedIntake(shown.version_id);
+  return (
+    <div className="space-y-6">
+      <Heading company={intake.company_name} client={intake.client_name} status={shown.status} version={shown.version_number} date={`Submitted ${formatDateTime(shown.submitted_at)}`} />
+      {shown.status === "superseded" && (
+        <p className="rounded-md border border-amber-300 bg-amber-50 px-4 py-3 text-amber-950">
+          The owner has changed this proposal since submitting it, so this version can no longer be decided.
+        </p>
+      )}
+      {submissions.length > 1 && (
+        <nav aria-label="Submitted versions" className="flex flex-wrap gap-x-4 gap-y-1 text-sm">
+          {submissions.map((item) => (
+            <Link key={item.request_id} href={`/proposals/${id}?version=${item.version_number}`} aria-current={item === shown ? "page" : undefined}
+              className="text-teal-900 underline aria-[current=page]:font-semibold aria-[current=page]:no-underline">
+              Version {item.version_number}: {statusNames[item.status]}
+            </Link>
+          ))}
+        </nav>
+      )}
+      <IntakeDetails intake={intake} />
+      <History id={id} />
+    </div>
+  );
+}
+
+function Heading({ company, client, status, version, date, children }: { company: string; client: string; status: string; version: number; date: string; children?: React.ReactNode }) {
+  return (
+    <div>
+      <Link href="/dashboard" className="text-sm text-teal-900 underline">Back to dashboard</Link>
+      <div className="mt-3 flex flex-wrap items-start justify-between gap-4">
+        <div className="min-w-0">
+          <h1 className="text-2xl font-semibold wrap-anywhere">{company}</h1>
+          <p className="text-stone-600 wrap-anywhere">For {client}</p>
+        </div>
+        {children}
+      </div>
+      <p className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-1 text-sm">
+        <span className="rounded-full border border-stone-300 bg-white px-3 py-0.5 font-medium">{statusNames[status] ?? status}</span>
+        <span>Version {version}</span>
+        <span className="text-stone-600">{date}</span>
+      </p>
+    </div>
+  );
+}
+
+const changeNames: Record<string, string> = {
+  intake: "call details edited", manual_edit: "text edited", generation: "text generated", regeneration: "section regenerated", restore: "earlier version restored",
+};
+
+function describe({ action, details }: HistoryItem): string {
+  const version = `Version ${details.version}`;
+  switch (action) {
+    case "proposal.created": return "Version 1 saved: proposal created";
+    case "version.saved": return `${version} saved: ${changeNames[String(details.change)] ?? "edited"}`;
+    case "approval.requested": return `${version} submitted for approval`;
+    case "approval.approved": return `${version} approved`;
+    case "approval.rejected": return `${version} rejected`;
+    default: return action;
+  }
+}
+
+async function History({ id }: { id: string }) {
+  const items = await getHistory(id);
+  return (
+    <section aria-labelledby="history" className="rounded-md border border-stone-200 bg-white p-5 sm:p-6">
+      <h2 id="history" className="text-lg font-semibold">History</h2>
+      <ol className="mt-3 divide-y divide-stone-100">
+        {items.map((item) => (
+          <li key={item.id} className="py-2.5">
+            <p>{describe(item)}</p>
+            {typeof item.details.comment === "string" && <p className="mt-0.5 whitespace-pre-wrap wrap-anywhere text-stone-700">“{item.details.comment}”</p>}
+            <p className="text-sm text-stone-600">{item.actor}, {formatDateTime(item.created_at)}</p>
+          </li>
+        ))}
+      </ol>
+    </section>
+  );
+}

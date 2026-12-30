@@ -21,10 +21,13 @@ export function parseMoney(text: string): MoneyResult {
   return { ok: true, minor: Number(digits) };
 }
 
-/** Shows the exact amount, for example ₦5,000,000 or £1,250.50. */
-export function formatMoney(minor: number, currency: Currency): string {
+/** The exact amount without a currency, for example 5,000,000 or 1,250.50. */
+export function formatAmount(minor: number): string {
   const digits = String(minor).padStart(3, "0");
   const whole = digits.slice(0, -2).replace(/\B(?=(\d{3})+$)/g, ",");
   const fraction = digits.slice(-2);
-  return symbols[currency] + whole + (fraction === "00" ? "" : `.${fraction}`);
+  return whole + (fraction === "00" ? "" : `.${fraction}`);
 }
+
+/** Shows the exact amount, for example ₦5,000,000 or £1,250.50. */
+export const formatMoney = (minor: number, currency: Currency) => symbols[currency] + formatAmount(minor);

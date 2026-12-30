@@ -20,3 +20,6 @@
 | 16 | A call date over 90 days old warns but is allowed | Old calls can be genuine; the usual cause is a typing mistake | 90 days is an assumption |
 | 17 | Playwright drives the installed Edge browser, for development only | Lost replies, double clicks and expired sessions can only be proven in a browser | One more development tool. Other browsers are not tested automatically |
 | 18 | The new form saves drafts only | Submission needs generated content and confirmed terms, which come later | None significant |
+| 19 | Unsaved text is kept in the browser tab, not on the server | It may be sensitive and unfinished, and must work when the session has ended | Closing the tab loses it, after a warning. It cannot be recovered on another device |
+| 20 | A conflict is combined field by field, and the person chooses where both changed | Neither person's work is lost or silently overwritten | Two edits to different parts of one long field still need a choice |
+| 21 | A save names the account that opened the form | Someone may sign in with a different account in another tab | The original account must sign in again to save |

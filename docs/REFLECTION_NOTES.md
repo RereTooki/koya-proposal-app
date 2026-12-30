@@ -37,6 +37,11 @@ Built so far. See `TEST_EVIDENCE.md` for which are proven.
 - **Proposal edited after submission:** the approver sees only the submitted version, including in the history.
 - **Reply lost while saving:** the form says it could not confirm the save. Saving again finds the first proposal.
 - **Session ends while typing:** the text stays, and saving works after signing in from another tab.
+- **Two people or tabs edit the same version:** the second save is refused, the text is kept, and the two can be combined.
+- **Lost reply looks like a conflict:** if the newer version is identical and by the same person, it is treated as saved.
+- **Different account signs in during an edit:** the save is refused.
+- **Refresh, closed tab or Back button:** the form warns first. Text returns after a refresh, but not after closing the tab.
+- **Price changed after it was confirmed:** it must be confirmed again.
 - **Half-typed date:** browsers report it as blank, so the form asks the browser and refuses it.
 - **Windows line breaks:** counted once, so text at the limit is not refused.
 - **Call date near midnight:** judged by the date in Lagos, not the server's.
@@ -64,3 +69,9 @@ The root cause was one table holding both shared facts and private, changing one
 ### Text lost when a session expired (30 Dec)
 
 The form kept its text when a session was missing, but lost it when the session was invalid. Clearing old cookies made the framework reload the page. The first fix covered one of two places that did this, and the repeated test caught the second. Lesson: test each way a failure can happen, not one example of it.
+
+### Back button and a wrong version number (30 Dec)
+
+The Back button skipped the "unsaved changes" question. Watching the real browser events showed the framework had already changed the page before the code could ask. Guessing would probably have led to the wrong fix.
+
+All the tests passed on the second run, but a screenshot showed the page naming the wrong version after a conflict. The save was correct; the sentence was not. Lesson: passing tests check only what they were told to check, so look at the screens too.
