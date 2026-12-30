@@ -61,7 +61,7 @@ Free accounts can have two projects. You need one for testing and one for the li
 Use **Session pooler**, not Direct connection. Direct connections need IPv6, which many home networks do not have.
 
 ### Create the tables
-Run `npm run db:migrate`. It should end with `Database is up to date.` It is safe to run again.
+Run `npm run db:migrate`. It should end with `Database is up to date.` It is safe to run again. Run it again after pulling a change that adds a file to `supabase/migrations/`.
 
 ## Part C: test accounts
 

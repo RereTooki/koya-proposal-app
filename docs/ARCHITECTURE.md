@@ -66,6 +66,14 @@ If the reply is lost, saving again with the same key finds the first proposal. I
 
 **What approvers see.** The proposal page reads `approval_queue` and the submitted version, never the live proposal row.
 
+## Version history and restore
+
+- `/proposals/[id]/versions` lists versions; `/proposals/[id]/versions/[n]` shows one, read-only.
+- The owner sees every version. An approver sees submitted versions only, with no current version number.
+- Restore calls `restore_version` (migration `0003`), server only. It locks the proposal, checks the owner and the version number that was on screen, then copies the old content through `save_version`. An audit entry names the source version, in the same transaction.
+- A repeated request finds the version it already made. Content identical to the current version creates nothing.
+- The new version has no approval. A price or timeline stays confirmed only if the current version confirms exactly the same term.
+
 **Cookies.** `src/proxy.ts` refreshes the session. Inside the app, only signing in and out write cookies, because a cookie change during a save makes Next.js reload the page.
 
 ## Email delivery (planned, Phase 6)

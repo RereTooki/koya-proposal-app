@@ -42,6 +42,10 @@ Built so far. See `TEST_EVIDENCE.md` for which are proven.
 - **Different account signs in during an edit:** the save is refused.
 - **Refresh, closed tab or Back button:** the form warns first. Text returns after a refresh, but not after closing the tab.
 - **Price changed after it was confirmed:** it must be confirmed again.
+- **Restore clicked twice, or the reply is lost:** one new version, found again on retry.
+- **Restore from an out-of-date page:** refused, so a newer edit is never replaced.
+- **Restoring an old price:** it must be confirmed again unless the same figure is still confirmed.
+- **Restoring after approval:** the new version needs its own approval.
 - **Half-typed date:** browsers report it as blank, so the form asks the browser and refuses it.
 - **Windows line breaks:** counted once, so text at the limit is not refused.
 - **Call date near midnight:** judged by the date in Lagos, not the server's.

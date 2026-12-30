@@ -11,7 +11,7 @@ Starts only after Phase 1 is saved to GitHub. Claude generation, approval screen
 | 2.2 (done 30 Dec) | Shared validation rules and money and date handling, with unit tests | T11, T12, T14, T15 at unit level |
 | 2.3 (done 30 Dec) | New proposal form | T10, T12, T13, T16, T70, T71 |
 | 2.4 (done 30 Dec) | Proposal page and editing, each save making a new version | T17, T18, T73 |
-| 2.5 | Version history: list, view, restore | Restore creates a new version; old ones never change |
+| 2.5 (done 30 Dec) | Version history: list, view, restore | T104 to T108: restore creates a new version; old ones never change |
 | 2.6 | Dashboard: list, search (sent in the request body, because Supabase's firewall blocks some text in web addresses), status filter, pages; approver queue of submissions | T42, T43 in the browser |
 | 2.7 | Create the live Supabase project and first Vercel deployment; write `DEPLOYMENT.md` | Sign-in works on the live link |
 

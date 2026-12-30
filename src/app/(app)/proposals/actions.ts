@@ -24,16 +24,20 @@ const saveSchema = formSchema.extend({ proposalId: z.uuid(), expectedVersion: z.
 
 const failure = (message: string, more: Partial<SaveFailure> = {}): SaveFailure => ({ ok: false, message, ...more });
 const unreadable = failure("The form could not be read, so nothing was saved.");
+const restoreSchema = z.object({
+  userId: z.uuid(), proposalId: z.uuid(), sourceVersion: z.number().int().positive(), expectedVersion: z.number().int().positive(),
+});
+
 const unconfirmed = failure("We could not confirm that this was saved. Your text is still here. Save again: this will not save it twice.");
 const timeLimit = () => AbortSignal.timeout(15_000);
 
 /** Anyone can send these requests without using the form, so every one is checked from the start. */
-async function signedInUser(): Promise<CurrentUser | SaveFailure> {
+async function signedInUser(kept = "Your text is still here. "): Promise<CurrentUser | SaveFailure> {
   try {
     const user = await getCurrentUser();
-    return user ?? failure("Your session has ended, so nothing was saved. Your text is still here. Sign in using a new tab, then save again.", { needsSignIn: true });
+    return user ?? failure(`Your session has ended, so nothing was saved. ${kept}Sign in using a new tab, then try again.`, { needsSignIn: true });
   } catch {
-    return failure("The service is unavailable, so nothing was saved. Your text is still here. Try again shortly.");
+    return failure(`The service is unavailable, so nothing was saved. ${kept}Try again shortly.`);
   }
 }
 
@@ -116,4 +120,35 @@ export async function saveProposal(input: unknown): Promise<SaveResult> {
       savedBy: author_id === user.id ? "you, in another tab or on another device" : author?.full_name ?? "someone else",
     },
   });
+}
+
+/**
+ * Copies an earlier version forward as a new one. The database checks the owner and refuses the
+ * request if anything newer was saved since the page was opened. A repeat finds the first result.
+ */
+export async function restoreVersion(input: unknown): Promise<SaveResult> {
+  const user = await signedInUser("");
+  if ("ok" in user) return user;
+  const request = restoreSchema.safeParse(input);
+  if (!request.success) return failure("The request could not be read, so nothing was restored.");
+  const { userId, proposalId, sourceVersion, expectedVersion } = request.data;
+  if (userId !== user.id) {
+    return failure(`You are now signed in as ${user.full_name}, but this page was opened by a different account. Nothing was restored.`);
+  }
+
+  const { data, error } = await createAdminClient()
+    .rpc("restore_version", { p_actor_id: user.id, p_proposal_id: proposalId, p_source_version: sourceVersion, p_expected_version: expectedVersion })
+    .abortSignal(timeLimit());
+  if (error?.message === "VERSION_CONFLICT") {
+    return failure("A newer version was saved after you opened this page, so nothing was restored. Reload the page to see it.");
+  }
+  if (error) {
+    const { code, message } = toAppError(error);
+    if (code !== "UNEXPECTED") return failure(`${message} Nothing was restored.`);
+    console.error("restore_version failed", error.code || "no response");
+    return failure("We could not confirm that this was restored. Try again: it will not be restored twice.");
+  }
+  const { restored_version, outcome } = data[0] as { restored_version: number; outcome: string };
+  if (outcome === "unchanged") return failure(`The current version already has the content of version ${sourceVersion}, so nothing was changed.`);
+  return { ok: true, href: `/proposals/${proposalId}?saved=${restored_version}&from=${sourceVersion}` };
 }

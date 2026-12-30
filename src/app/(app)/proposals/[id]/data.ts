@@ -1,8 +1,9 @@
 import "server-only";
 import { notFound } from "next/navigation";
 import { z } from "zod";
-import { readStoredIntake } from "@/lib/intake/stored";
+import { readStoredIntake, type StoredIntake } from "@/lib/intake/stored";
 import { createUserClient } from "@/lib/supabase/server";
+import { changedItems, describeChange } from "@/lib/versions";
 
 export type HistoryItem = { id: number; action: string; details: Record<string, unknown>; created_at: string; actor_id: string | null };
 
@@ -50,4 +51,59 @@ export async function getHistory(id: string): Promise<(HistoryItem & { actor: st
   if (people.error) throw new Error("Could not load names");
   const names = new Map(people.data.map((person) => [person.id, person.full_name as string]));
   return data.map((item) => ({ ...item, actor: names.get(item.actor_id) ?? "Unknown user" }));
+}
+
+export type VersionSummary = {
+  number: number;
+  savedAt: string;
+  author: string;
+  description: string;
+  /** What differs from the version before. Owners only: approvers may not have that version. */
+  changed: string[];
+  /** The approval status, for a version that was submitted. */
+  approval: string | null;
+  intake: StoredIntake;
+};
+
+/**
+ * The versions the signed-in person may see, newest first. The owner gets every version.
+ * An approver gets submitted versions only, and learns nothing about later ones (finding F6).
+ * Null means there is nothing to show them.
+ */
+export async function getVersions(id: string, isApprover: boolean) {
+  const supabase = await createUserClient();
+  const proposal = await supabase.from("proposals").select("current_version, company_name, status").eq("id", id).maybeSingle();
+  if (proposal.error) throw new Error("Could not load the proposal");
+  const owned = proposal.data;
+  if (!owned && !isApprover) return null;
+
+  const submissions = await getSubmissions(id);
+  if (!owned && submissions.length === 0) return null;
+
+  let query = supabase.from("proposal_versions")
+    .select("id, version_number, change_kind, created_at, intake, sections, commercial_terms, author:profiles(full_name)")
+    .eq("proposal_id", id).order("version_number", { ascending: false });
+  // Row-level security already limits an approver. Asking only for submissions states it here too.
+  if (!owned) query = query.in("id", submissions.map((item) => item.version_id));
+  const versions = await query;
+  if (versions.error) throw new Error("Could not load the versions");
+
+  const restores = await supabase.from("audit_events").select("version_id, details").eq("proposal_id", id).eq("action", "version.restored");
+  if (restores.error) throw new Error("Could not load the history");
+  const restoredFrom = new Map(restores.data.map((item) => [item.version_id as string, Number(item.details.source_version)]));
+
+  const list: VersionSummary[] = versions.data.map((version, index) => {
+    const previous = versions.data[index + 1];
+    const author = version.author as unknown as { full_name: string } | null;
+    return {
+      number: version.version_number,
+      savedAt: version.created_at,
+      author: author?.full_name ?? "Unknown user",
+      description: describeChange(version.version_number, version.change_kind, restoredFrom.get(version.id)),
+      changed: owned && previous ? changedItems(previous, version) : [],
+      approval: submissions.find((item) => item.version_id === version.id)?.status ?? null,
+      intake: readStoredIntake(version.intake),
+    };
+  });
+  return { current: owned?.current_version ?? null, company: owned?.company_name ?? list[0]!.intake.company_name, status: owned?.status ?? null, versions: list };
 }

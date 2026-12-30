@@ -23,3 +23,5 @@
 | 19 | Unsaved text is kept in the browser tab, not on the server | It may be sensitive and unfinished, and must work when the session has ended | Closing the tab loses it, after a warning. It cannot be recovered on another device |
 | 20 | A conflict is combined field by field, and the person chooses where both changed | Neither person's work is lost or silently overwritten | Two edits to different parts of one long field still need a choice |
 | 21 | A save names the account that opened the form | Someone may sign in with a different account in another tab | The original account must sign in again to save |
+| 22 | Restore is its own database function that reuses `save_version` | The audit entry must name the source version and be saved with the change, or not at all | One more migration to apply |
+| 23 | A restored price or timeline stays confirmed only if it matches what is confirmed now | An old confirmation may no longer be true, and a promise to a client must be current | The owner may need to confirm the same figure again |

@@ -4,35 +4,39 @@ import { notFound } from "next/navigation";
 import { requireUser } from "@/lib/auth";
 import { formatDateTime, statusNames } from "@/lib/format";
 import { labels, missingItems } from "@/lib/intake/validate";
+import { describeChange } from "@/lib/versions";
 import { IntakeDetails } from "../intake-details";
 import { getHistory, getOwnProposal, getSubmissions, getSubmittedIntake, readProposalId, type HistoryItem } from "./data";
 
 export const metadata: Metadata = { title: "Proposal" };
 
-type Props = { params: Promise<{ id: string }>; searchParams: Promise<{ saved?: string | string[]; version?: string | string[] }> };
+type Props = { params: Promise<{ id: string }>; searchParams: Promise<{ saved?: string | string[]; from?: string | string[]; version?: string | string[] }> };
 
 export default async function ProposalPage({ params, searchParams }: Props) {
   const user = await requireUser();
   const id = readProposalId((await params).id);
-  const { saved, version } = await searchParams;
+  const { saved, from, version } = await searchParams;
   const own = await getOwnProposal(id);
-  if (own) return <OwnerView proposal={own} saved={Number(saved) === own.current_version} />;
+  if (own) return <OwnerView proposal={own} saved={Number(saved) === own.current_version} restoredFrom={Number(from) || null} />;
   if (user.role !== "approver") notFound();
   return <ApproverView id={id} version={Number(version)} />;
 }
 
-async function OwnerView({ proposal, saved }: { proposal: NonNullable<Awaited<ReturnType<typeof getOwnProposal>>>; saved: boolean }) {
+async function OwnerView({ proposal, saved, restoredFrom }: { proposal: NonNullable<Awaited<ReturnType<typeof getOwnProposal>>>; saved: boolean; restoredFrom: number | null }) {
   const { id, intake, status, current_version } = proposal;
   const missing = missingItems(intake, "submit").map((item) => (item === "price" ? labels.price_type : labels[item]));
   return (
     <div className="space-y-6">
       {saved && (
         <p role="status" className="rounded-md border border-teal-300 bg-teal-50 px-4 py-3 font-medium text-teal-950">
-          Version {current_version} saved. {current_version > 1 && "Earlier versions are kept unchanged."}
+          Version {current_version} saved{restoredFrom && restoredFrom < current_version ? `, restored from version ${restoredFrom}` : ""}. {current_version > 1 && "Earlier versions are kept unchanged."}
         </p>
       )}
       <Heading company={intake.company_name} client={intake.client_name} status={status} version={current_version} date={`Updated ${formatDateTime(proposal.updated_at)}`}>
-        <Link href={`/proposals/${id}/edit`} className="rounded-md bg-teal-800 px-4 py-2 font-medium text-white hover:bg-teal-900">Edit</Link>
+        <div className="flex flex-wrap items-center gap-3">
+          <Link href={`/proposals/${id}/versions`} className="rounded-md border border-stone-300 bg-white px-4 py-2 hover:bg-stone-100">Version history</Link>
+          <Link href={`/proposals/${id}/edit`} className="rounded-md bg-teal-800 px-4 py-2 font-medium text-white hover:bg-teal-900">Edit</Link>
+        </div>
       </Heading>
       {(status === "draft" || status === "needs_clarification") && (
         <section aria-label="Needed before submission" className="rounded-md border border-amber-300 bg-amber-50 px-4 py-3 text-amber-950">
@@ -56,7 +60,9 @@ async function ApproverView({ id, version }: { id: string; version: number }) {
   const intake = await getSubmittedIntake(shown.version_id);
   return (
     <div className="space-y-6">
-      <Heading company={intake.company_name} client={intake.client_name} status={shown.status} version={shown.version_number} date={`Submitted ${formatDateTime(shown.submitted_at)}`} />
+      <Heading company={intake.company_name} client={intake.client_name} status={shown.status} version={shown.version_number} date={`Submitted ${formatDateTime(shown.submitted_at)}`}>
+        <Link href={`/proposals/${id}/versions`} className="rounded-md border border-stone-300 bg-white px-4 py-2 hover:bg-stone-100">Submitted versions</Link>
+      </Heading>
       {shown.status === "superseded" && (
         <p className="rounded-md border border-amber-300 bg-amber-50 px-4 py-3 text-amber-950">
           The owner has changed this proposal since submitting it, so this version can no longer be decided.
@@ -98,15 +104,12 @@ function Heading({ company, client, status, version, date, children }: { company
   );
 }
 
-const changeNames: Record<string, string> = {
-  intake: "call details edited", manual_edit: "text edited", generation: "text generated", regeneration: "section regenerated", restore: "earlier version restored",
-};
-
 function describe({ action, details }: HistoryItem): string {
   const version = `Version ${details.version}`;
   switch (action) {
     case "proposal.created": return "Version 1 saved: proposal created";
-    case "version.saved": return `${version} saved: ${changeNames[String(details.change)] ?? "edited"}`;
+    case "version.saved": return `${version} saved: ${describeChange(Number(details.version), String(details.change))}`;
+    case "version.restored": return `${version} saved: restored from version ${details.source_version}`;
     case "approval.requested": return `${version} submitted for approval`;
     case "approval.approved": return `${version} approved`;
     case "approval.rejected": return `${version} rejected`;
@@ -115,7 +118,8 @@ function describe({ action, details }: HistoryItem): string {
 }
 
 async function History({ id }: { id: string }) {
-  const items = await getHistory(id);
+  // A restore writes the usual "saved" entry and one naming the source. Showing the second is enough.
+  const items = (await getHistory(id)).filter((item) => !(item.action === "version.saved" && item.details.change === "restore"));
   return (
     <section aria-labelledby="history" className="rounded-md border border-stone-200 bg-white p-5 sm:p-6">
       <h2 id="history" className="text-lg font-semibold">History</h2>
