@@ -101,7 +101,7 @@ Exact commands are given at the end of each phase. Before every push, run `git s
 
 ## Part G: live project and Vercel
 
-Full instructions will be in `docs/DEPLOYMENT.md` at the end of Phase 2.
+Follow [DEPLOYMENT.md](DEPLOYMENT.md).
 
 ## Running the app
 

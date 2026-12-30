@@ -28,3 +28,6 @@
 | 24 | Dashboard search is a database function called with the text in the request body | The firewall refuses some text in web addresses | Search rules live in SQL, so changes need a migration |
 | 25 | Search text stays in the app's own address (`?q=`) | Back, refresh and page links keep working | Client names typed there can appear in web server logs |
 | 26 | Numbered pages rather than "load more" by position | Simple, with a visible total | A record edited while someone pages can move between pages |
+| 27 | Live database commands check the project reference and ask for it to be typed | The server address is the same for every project, so a wrong file would go unnoticed | One extra step each time |
+| 28 | Server code runs in Dublin (`vercel.json`) | The database is in Ireland; Vercel's default is the United States | Visitors far from Europe reach the server a little later |
+| 29 | Free-plan backup is our own export script | The free plan has none, and the Supabase export tool needs Docker | Restoring is manual and untested |

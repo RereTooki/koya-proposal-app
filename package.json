@@ -14,10 +14,14 @@
     "test:unit": "vitest run --project unit",
     "test:integration": "vitest run --project integration",
     "test:browser": "playwright test",
-    "db:migrate": "node --env-file=.env.local scripts/migrate.mjs",
-    "db:migrate:live": "node --env-file=.env.live.local scripts/migrate.mjs",
-    "user:create": "node --env-file=.env.local scripts/create-user.mjs",
-    "user:create:live": "node --env-file=.env.live.local scripts/create-user.mjs"
+    "db:migrate": "node scripts/migrate.mjs",
+    "db:migrate:live": "node scripts/migrate.mjs --live",
+    "db:check": "node scripts/migrate.mjs --check",
+    "db:check:live": "node scripts/migrate.mjs --live --check",
+    "user:create": "node scripts/create-user.mjs",
+    "user:create:live": "node scripts/create-user.mjs --live",
+    "db:backup:live": "node scripts/backup.mjs --live",
+    "verify:live": "node scripts/verify-live.mjs"
   },
   "dependencies": {
     "@supabase/ssr": "^0.12.7",

@@ -1,21 +1,53 @@
 // Applies each file in supabase/migrations once, in order. Safe to run again.
+// --live   uses .env.live.local (production) and asks for confirmation before changing anything.
+// --check  only reports what the database holds; it changes nothing.
 import { createHash } from "node:crypto";
 import { readdir, readFile } from "node:fs/promises";
+import { parseArgs } from "node:util";
 import pg from "pg";
+import { confirmLive, fail, loadTarget } from "./target.mjs";
 
-const url = process.env.SUPABASE_DB_URL;
-if (!url || url.includes("your-project-ref")) {
-  console.error("SUPABASE_DB_URL is not set. See docs/SETUP.md.");
-  process.exit(1);
-}
+const { values: options } = parseArgs({ options: { live: { type: "boolean" }, check: { type: "boolean" }, confirm: { type: "string" } } });
+const { env, ref } = loadTarget(Boolean(options.live));
+const url = env.SUPABASE_DB_URL;
+if (!url || url.includes("your-project-ref")) fail("SUPABASE_DB_URL is not set. See docs/SETUP.md.");
 
 const directory = new URL("../supabase/migrations/", import.meta.url);
 const files = (await readdir(directory)).filter((name) => name.endsWith(".sql")).sort();
+if (options.live && !options.check) await confirmLive(ref, options.confirm);
 const db = new pg.Client({ connectionString: url, ssl: { rejectUnauthorized: false } });
 
 try {
   await db.connect();
   console.log(`Connected to ${new URL(url).hostname}`);
+  if (options.check) await report();
+  else await migrate();
+} catch (error) {
+  console.error(error.message);
+  process.exitCode = 1;
+} finally {
+  await db.end();
+}
+
+async function report() {
+  const one = async (sql) => (await db.query(sql)).rows[0];
+  const exists = async (name) => (await one(`select to_regclass('${name}') is not null as yes`)).yes;
+  const applied = (await exists("private.migrations")) ? (await db.query("select name from private.migrations order by name")).rows.map((row) => row.name) : [];
+  for (const name of files) console.log(`${applied.includes(name) ? "Applied" : "PENDING"}: ${name}`);
+  if (await exists("public.proposals")) {
+    const counts = await one(`select (select count(*) from auth.users) as accounts,
+      (select count(*) from auth.users where email like 'test-%@example.com') as test_accounts,
+      (select count(*) from public.profiles where role = 'approver') as approvers,
+      (select count(*) from public.proposals) as proposals,
+      (select count(*) from pg_tables where schemaname = 'public' and not rowsecurity) as tables_without_rls`);
+    for (const [name, value] of Object.entries(counts)) console.log(`${name.replaceAll("_", " ")}: ${value}`);
+  }
+  const settings = await fetch(`${env.NEXT_PUBLIC_SUPABASE_URL.replace(/\/$/, "")}/auth/v1/settings`, { headers: { apikey: env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY ?? "" } });
+  console.log(settings.ok ? `public sign-up: ${(await settings.json()).disable_signup ? "disabled" : "ENABLED - turn it off"}` : `public sign-up: could not be read (${settings.status}); check the publishable key`);
+  console.log("Nothing was changed.");
+}
+
+async function migrate() {
   await db.query("select pg_advisory_lock(727274)");
   await db.query("create schema if not exists private");
   await db.query("create table if not exists private.migrations (name text primary key, checksum text not null, applied_at timestamptz not null default now())");
@@ -42,9 +74,4 @@ try {
     }
   }
   console.log("Database is up to date.");
-} catch (error) {
-  console.error(error.message);
-  process.exitCode = 1;
-} finally {
-  await db.end();
 }

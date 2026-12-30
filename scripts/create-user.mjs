@@ -1,10 +1,12 @@
 // Creates an account, or changes the role of an existing one.
 // Usage: npm run user:create -- --email a@example.com --name "Ada Obi" --role approver
+// Add nothing for the test project; `npm run user:create:live` for production.
 import { randomBytes } from "node:crypto";
 import { parseArgs } from "node:util";
 import { createClient } from "@supabase/supabase-js";
+import { confirmLive, loadTarget } from "./target.mjs";
 
-const { values } = parseArgs({ options: { email: { type: "string" }, name: { type: "string" }, role: { type: "string" } } });
+const { values } = parseArgs({ options: { email: { type: "string" }, name: { type: "string" }, role: { type: "string" }, live: { type: "boolean" }, confirm: { type: "string" } } });
 const email = values.email?.trim().toLowerCase();
 const { name, role } = values;
 if (!email || !name?.trim() || !["salesperson", "approver"].includes(role ?? "")) {
@@ -12,8 +14,15 @@ if (!email || !name?.trim() || !["salesperson", "approver"].includes(role ?? "")
   process.exit(1);
 }
 
-const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
-const key = process.env.SUPABASE_SECRET_KEY;
+const { env, ref } = loadTarget(Boolean(values.live));
+if (values.live && email.endsWith("@example.com") && email.startsWith("test-")) {
+  console.error("Test accounts are not created in production.");
+  process.exit(1);
+}
+if (values.live) await confirmLive(ref, values.confirm);
+
+const url = env.NEXT_PUBLIC_SUPABASE_URL;
+const key = env.SUPABASE_SECRET_KEY;
 if (!url || !key) {
   console.error("Supabase settings are missing. See docs/SETUP.md.");
   process.exit(1);
