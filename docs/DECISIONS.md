@@ -41,3 +41,5 @@
 | 37 | The generation limits are written in the database function | Two requests at once cannot both pass, and app code cannot skip them | Changing a limit needs a new migration |
 | 38 | A call with unknown cost counts at its maximum towards the $5 limit | Counting it as zero could overspend | After many timeouts, the limit is reached before $5 is really spent |
 | 39 | Only a server on the same computer can stand in for Claude in tests | A wrong setting must not send client details or the key elsewhere | Tests cannot use a pretend server on another computer |
+| 40 | Editing the call details rewrites the Timeline and Pricing text that the app wrote | Otherwise the proposal could state an old price or date | Text a person wrote in those sections is left alone, and is checked by flags only if app-written parts also exist |
+| 41 | The screen learns progress by reading the saved run every 2 seconds | No extra service, and the same answer after a reload | A few small requests while a run is open |

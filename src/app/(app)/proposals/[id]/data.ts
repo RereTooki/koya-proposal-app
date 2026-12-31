@@ -1,6 +1,7 @@
 import "server-only";
 import { notFound } from "next/navigation";
 import { z } from "zod";
+import type { Flag } from "@/lib/generation/commitments";
 import { readStoredIntake, type StoredIntake } from "@/lib/intake/stored";
 import { createUserClient } from "@/lib/supabase/server";
 import { changedItems, describeChange } from "@/lib/versions";
@@ -19,10 +20,14 @@ export async function getOwnProposal(id: string) {
   const proposal = await supabase.from("proposals").select("id, status, current_version, updated_at").eq("id", id).maybeSingle();
   if (proposal.error) throw new Error("Could not load the proposal");
   if (!proposal.data) return null;
-  const version = await supabase.from("proposal_versions").select("intake, sections")
+  const version = await supabase.from("proposal_versions").select("intake, sections, flags, change_kind")
     .eq("proposal_id", id).eq("version_number", proposal.data.current_version).single();
   if (version.error) throw new Error("Could not load the proposal version");
-  return { ...proposal.data, intake: readStoredIntake(version.data.intake), hasText: Object.keys(version.data.sections).length > 0 };
+  return {
+    ...proposal.data, ...readText(version.data), intake: readStoredIntake(version.data.intake),
+    // The written parts may no longer match details that were edited afterwards.
+    detailsChanged: version.data.change_kind === "intake",
+  };
 }
 
 /** What an approver may see: submitted versions only, newest first (see finding F6). */
@@ -34,11 +39,16 @@ export async function getSubmissions(id: string) {
   return data;
 }
 
-export async function getSubmittedIntake(versionId: string) {
+export async function getSubmittedContent(versionId: string) {
   const supabase = await createUserClient();
-  const { data, error } = await supabase.from("proposal_versions").select("intake").eq("id", versionId).single();
+  const { data, error } = await supabase.from("proposal_versions").select("intake, sections, flags").eq("id", versionId).single();
   if (error) throw new Error("Could not load the submitted version");
-  return readStoredIntake(data.intake);
+  return { ...readText(data), intake: readStoredIntake(data.intake) };
+}
+
+function readText({ sections, flags }: { sections: unknown; flags: unknown }) {
+  const text = (sections ?? {}) as Record<string, string>;
+  return { sections: text, flags: (flags ?? []) as Flag[], hasText: Object.keys(text).length > 0 };
 }
 
 /** The newest actions. Row-level security limits an approver to actions on submitted versions. */
@@ -63,6 +73,9 @@ export type VersionSummary = {
   /** The approval status, for a version that was submitted. */
   approval: string | null;
   intake: StoredIntake;
+  sections: Record<string, string>;
+  flags: Flag[];
+  hasText: boolean;
 };
 
 /**
@@ -81,7 +94,7 @@ export async function getVersions(id: string, isApprover: boolean) {
   if (!owned && submissions.length === 0) return null;
 
   let query = supabase.from("proposal_versions")
-    .select("id, version_number, change_kind, created_at, intake, sections, commercial_terms, author:profiles(full_name)")
+    .select("id, version_number, change_kind, created_at, intake, sections, commercial_terms, flags, author:profiles(full_name)")
     .eq("proposal_id", id).order("version_number", { ascending: false });
   // Row-level security already limits an approver. Asking only for submissions states it here too.
   if (!owned) query = query.in("id", submissions.map((item) => item.version_id));
@@ -103,6 +116,7 @@ export async function getVersions(id: string, isApprover: boolean) {
       changed: owned && previous ? changedItems(previous, version) : [],
       approval: submissions.find((item) => item.version_id === version.id)?.status ?? null,
       intake: readStoredIntake(version.intake),
+      ...readText(version),
     };
   });
   return { current: owned?.current_version ?? null, company: owned?.company_name ?? list[0]!.intake.company_name, status: owned?.status ?? null, versions: list };

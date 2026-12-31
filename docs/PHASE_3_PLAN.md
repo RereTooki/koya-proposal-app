@@ -16,7 +16,7 @@ Approved by the project owner on 31 December 2026. Work happens on the `phase-3`
 |---|---|---|---|
 | 3.0 (done 31 Dec) | Plan, Anthropic SDK, settings check | Settings part of T20 | SDK installed, existing tests pass |
 | 3.1 (done 31 Dec) | Generation engine and migration `0005`, tested against a pretend Claude server | T20-T24, T28, T29, T72, T121, T122, T124-T126 | Every failure leaves the previous version unchanged |
-| 3.2 | Generate button, progress, results, gaps and errors | Browser parts of the above; simulated T01, T02 | Clear on desktop and phone |
+| 3.2 (done 31 Dec) | Generate button, progress, results, gaps and errors | Browser parts of the above; simulated T01, T02 | Clear on desktop and phone |
 | 3.3 | Section editing and regeneration, price and timeline confirmation, commitment checker, flags | T04 (simulated), T25-T27, T123, T127 | Hashes prove other sections are identical; unsupported commitments block submission |
 | 3.4 | Usage display, live tests, full rerun of every earlier test | Live T01, T02, T04, T86 | Every Phase 3 test has a real recorded result |
 

@@ -6,6 +6,7 @@ import { classifyError, failureMessages } from "@/lib/generation/failures";
 import { CLAUDE_BUDGET_SECONDS, FUNCTION_SECONDS, RUN_EXPIRY_SECONDS } from "@/lib/generation/limits";
 import { costMicros } from "@/lib/generation/models";
 import { buildUserMessage, systemPrompt } from "@/lib/generation/prompt";
+import { afterDetailsEdit } from "@/lib/generation/after-edit";
 import { readReply } from "@/lib/generation/schema";
 import { buildTerms, TO_BE_CONFIRMED, writeAppParts } from "@/lib/generation/sections";
 import { readStoredIntake } from "@/lib/intake/stored";
@@ -125,6 +126,28 @@ describe("the parts written by the app", () => {
     expect([price!.status, timeline!.status]).toEqual(["unresolved", "unresolved"]);
     const confirmed = [{ ...price!, status: "confirmed" }, { ...timeline!, status: "confirmed", value: { text: "6 weeks" } }];
     expect(buildTerms(intake, confirmed).map((term) => term.status)).toEqual(["confirmed", "unresolved"]);
+  });
+});
+
+describe("call details edited after the text was written", () => {
+  const written = { ...goodText, ...writeAppParts(intake) };
+  const saved = { sections: written, commercial_terms: buildTerms(intake, []), flags: [] };
+  const dearer = { ...intake, proposed_timeline: "", estimated_pricing: { ...intake.estimated_pricing, min_minor: 600000000, max_minor: 600000000 } };
+
+  it("rewrites Timeline and Pricing, and leaves the other sections exactly as they were", () => {
+    const kept = afterDetailsEdit(saved, intake, dearer);
+    expect(kept.sections).toEqual({ ...goodText, timeline: TO_BE_CONFIRMED, pricing: "Proposed price: ₦6,000,000 (NGN)" });
+    expect(kept.terms).toEqual([{ id: "price", type: "price", status: "unresolved", value: { currency: "NGN", min_minor: 600000000, max_minor: 600000000 } }]);
+  });
+  it("flags a promise in the text that the new details no longer support", () => {
+    const sections = { ...written, next_steps: "The price is ₦5,000,000." };
+    expect(afterDetailsEdit({ ...saved, sections }, intake, intake).flags).toEqual([]);
+    expect(afterDetailsEdit({ ...saved, sections }, intake, dearer).flags).toMatchObject([{ section: "next_steps", kind: "money", blocking: true }]);
+  });
+  it("leaves text the app did not write alone", () => {
+    const other = { sections: { timeline: "Agreed by phone.", pricing: "Agreed by phone." }, commercial_terms: [], flags: ["x"] };
+    expect(afterDetailsEdit(other, intake, dearer)).toEqual({ sections: other.sections, terms: [], flags: ["x"] });
+    expect(afterDetailsEdit({ sections: {}, commercial_terms: [], flags: [] }, intake, dearer).sections).toEqual({});
   });
 });
 

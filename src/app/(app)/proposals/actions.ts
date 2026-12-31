@@ -6,7 +6,7 @@ import { getCurrentUser, type CurrentUser } from "@/lib/auth";
 import { toAppError } from "@/lib/errors";
 import { toFormValues, type Values } from "@/lib/intake/form-values";
 import { readStoredIntake } from "@/lib/intake/stored";
-import { termsAfterEdit } from "@/lib/intake/terms";
+import { afterDetailsEdit } from "@/lib/generation/after-edit";
 import { validateIntake, type FieldMessages, type Intake } from "@/lib/intake/validate";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { createUserClient } from "@/lib/supabase/server";
@@ -94,12 +94,15 @@ export async function saveProposal(input: unknown): Promise<SaveResult> {
   if (opened.error) return failure("The service is unavailable, so nothing was saved. Your text is still here. Try again shortly.");
   if (!opened.data) return databaseFailure("save_version", { code: "P0001", message: "NOT_FOUND" });
 
+  // A price or timeline that this app wrote into the text follows the new details.
+  const kept = afterDetailsEdit(opened.data, readStoredIntake(opened.data.intake), checked.intake);
+
   const { error } = await createAdminClient()
     .rpc("save_version", {
       p_actor_id: user.id, p_proposal_id: proposalId, p_expected_version: expectedVersion, p_change_kind: "intake",
-      p_intake: checked.intake, p_sections: opened.data.sections,
-      p_terms: termsAfterEdit(opened.data.commercial_terms, readStoredIntake(opened.data.intake), checked.intake),
-      p_sources: opened.data.sources, p_flags: opened.data.flags,
+      p_intake: checked.intake, p_sections: kept.sections,
+      p_terms: kept.terms,
+      p_sources: opened.data.sources, p_flags: kept.flags,
     })
     .abortSignal(timeLimit());
   if (!error) return { ok: true, href: `/proposals/${proposalId}?saved=${expectedVersion + 1}` };

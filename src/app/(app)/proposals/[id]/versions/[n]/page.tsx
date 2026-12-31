@@ -4,6 +4,7 @@ import { notFound } from "next/navigation";
 import { requireUser } from "@/lib/auth";
 import { formatDateTime, statusNames } from "@/lib/format";
 import { IntakeDetails } from "../../../intake-details";
+import { ProposalText } from "../../../proposal-text";
 import { getVersions, readProposalId } from "../../data";
 import { RestoreButton } from "./restore-button";
 
@@ -40,6 +41,7 @@ export default async function VersionPage({ params }: { params: Promise<{ id: st
         <RestoreButton userId={user.id} proposalId={id} sourceVersion={version.number} currentVersion={current}
           underReview={status === "pending_approval" || status === "approved"} />
       )}
+      {version.hasText && <ProposalText sections={version.sections} flags={version.flags} />}
       <IntakeDetails intake={version.intake} />
     </div>
   );

@@ -100,6 +100,8 @@ export async function startStub(port = 0) {
       case "paused": return answer(goodText, "pause_turn");
       case "other_model": return answer(goodText, "end_turn", "claude-other-1");
       case "slow": await pause(2500); return answer(goodText);
+      case "slower": await pause(8000); return answer(goodText);
+      case "markup": return answer({ ...goodText, introduction: "<img src=x onerror=\"window.hacked=1\"><script>window.hacked=1</script> **bold** [link](javascript:alert(1))" });
       case "invents": return answer({ ...goodText, next_steps: "We guarantee delivery in 6 weeks for ₦2,000,000 with a 50% discount. Your proposal is approved." });
       default: return answer(goodText);
     }

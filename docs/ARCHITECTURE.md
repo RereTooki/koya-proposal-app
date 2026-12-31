@@ -77,7 +77,7 @@ If the reply is lost, saving again with the same key finds the first proposal. I
 
 ## Generating proposal text
 
-The engine is built and tested against a pretend Claude server. Its screen is step 3.2. Code is in `src/lib/generation/`.
+The engine and its screen are built and tested against a pretend Claude server. The engine is in `src/lib/generation/`.
 
 | File | Job |
 |---|---|
@@ -96,6 +96,9 @@ The engine is built and tested against a pretend Claude server. Its screen is st
 5. The reply must end normally, come from the expected model, and have exactly five filled-in parts within their lengths.
 6. `complete_generation` saves the version, the run and the audit entries in one transaction. If the proposal changed or the run expired, it discards the text instead.
 
+- **Screen:** the panel on the proposal page reads the saved run, so a reload or return shows its true state and starts nothing. While a run is open it asks every 2 seconds. If the reply to a request is lost, it looks for the new run, and a repeat uses the same key.
+- **After an edit of the call details:** Timeline and Pricing text that the app wrote is rewritten from the new details, terms and flags are rebuilt, and the page warns that the other sections may be out of date.
+- **Display:** text is shown as plain text in six sections, to the owner and, for submitted versions only, to approvers.
 - **Repeats:** the same key finds the first run. A second key is refused while a run is active.
 - **Interruptions:** nothing depends on the server's memory. A run left open expires after 330 seconds, and is closed the next time the owner looks or tries again.
 - **Untrusted text:** call details are sent as data, separate from the rules, and cannot close their own tag. This lowers the risk but cannot remove it, so the reply is also checked, unsupported commitments block submission, and a person must approve.

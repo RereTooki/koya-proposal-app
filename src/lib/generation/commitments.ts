@@ -1,4 +1,4 @@
-import type { StoredIntake } from "@/lib/intake/stored";
+import type { Intake } from "@/lib/intake/validate";
 import { hashText, type Part, type Sections } from "./sections";
 
 /**
@@ -99,7 +99,7 @@ export function findCommitments(text: string): Found[] {
 const keysIn = (texts: string[]) => new Set(texts.flatMap(findCommitments).map(({ kind, key }) => `${kind}:${key}`));
 
 /** One flag for each different promise in each section that the recorded price and timeline do not support. */
-export function checkCommitments(sections: Partial<Sections>, intake: StoredIntake): Flag[] {
+export function checkCommitments(sections: Partial<Sections>, intake: Intake): Flag[] {
   const { currency, min_minor, max_minor } = intake.estimated_pricing;
   const agreed = keysIn([intake.proposed_timeline]);
   if (currency) for (const amount of [min_minor, max_minor]) if (amount !== null) agreed.add(`money:${currency}:${amount}`);

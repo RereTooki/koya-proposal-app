@@ -1,12 +1,16 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { requireUser } from "@/lib/auth";
+import { requireUser, type CurrentUser } from "@/lib/auth";
 import { formatDateTime, statusNames } from "@/lib/format";
+import { readLatestRun } from "@/lib/generation/runs";
 import { labels, missingItems } from "@/lib/intake/validate";
+import { createUserClient } from "@/lib/supabase/server";
 import { describeChange } from "@/lib/versions";
 import { IntakeDetails } from "../intake-details";
-import { getHistory, getOwnProposal, getSubmissions, getSubmittedIntake, readProposalId, type HistoryItem } from "./data";
+import { ProposalText } from "../proposal-text";
+import { GeneratePanel } from "./generate-panel";
+import { getHistory, getOwnProposal, getSubmissions, getSubmittedContent, readProposalId, type HistoryItem } from "./data";
 
 export const metadata: Metadata = { title: "Proposal" };
 
@@ -17,13 +21,20 @@ export default async function ProposalPage({ params, searchParams }: Props) {
   const id = readProposalId((await params).id);
   const { saved, from, version } = await searchParams;
   const own = await getOwnProposal(id);
-  if (own) return <OwnerView proposal={own} saved={Number(saved) === own.current_version} restoredFrom={Number(from) || null} />;
+  if (own) return <OwnerView user={user} proposal={own} saved={Number(saved) === own.current_version} restoredFrom={Number(from) || null} />;
   if (user.role !== "approver") notFound();
   return <ApproverView id={id} version={Number(version)} />;
 }
 
-async function OwnerView({ proposal, saved, restoredFrom }: { proposal: NonNullable<Awaited<ReturnType<typeof getOwnProposal>>>; saved: boolean; restoredFrom: number | null }) {
+type OwnerProps = { user: CurrentUser; proposal: NonNullable<Awaited<ReturnType<typeof getOwnProposal>>>; saved: boolean; restoredFrom: number | null };
+
+async function OwnerView({ user, proposal, saved, restoredFrom }: OwnerProps) {
   const { id, intake, status, current_version } = proposal;
+  const canGenerate = user.role === "salesperson";
+  // Reading it also closes a run that was interrupted. Undefined means it could not be read.
+  const latest = canGenerate ? await readLatestRun(await createUserClient(), user.id, id).catch(() => undefined) : null;
+  const required = (["client_name", "company_name"] as const).filter((name) => !intake[name]);
+  const needed = [...required, ...missingItems(intake, "generate")].map((name) => labels[name as "client_name"]);
   const missing = missingItems(intake, "submit").map((item) => (item === "price" ? labels.price_type : labels[item]));
   return (
     <div className="space-y-6">
@@ -38,6 +49,17 @@ async function OwnerView({ proposal, saved, restoredFrom }: { proposal: NonNulla
           <Link href={`/proposals/${id}/edit`} className="rounded-md bg-teal-800 px-4 py-2 font-medium text-white hover:bg-teal-900">Edit</Link>
         </div>
       </Heading>
+      {canGenerate && (
+        // A new key after every change, so the panel starts from what the server now holds.
+        <GeneratePanel key={`${current_version}-${latest?.id}-${latest?.status}`} userId={user.id} proposalId={id} version={current_version} latest={latest}
+          missing={needed} hasText={proposal.hasText} underReview={status === "pending_approval" || status === "approved"} />
+      )}
+      {proposal.hasText && proposal.detailsChanged && (
+        <p className="rounded-md border border-amber-300 bg-amber-50 px-4 py-3 text-amber-950">
+          The call details were edited after this text was written. Timeline and Pricing follow the new details. Check the other sections, or generate again.
+        </p>
+      )}
+      {proposal.hasText && <ProposalText sections={proposal.sections} flags={proposal.flags} />}
       {(status === "draft" || status === "needs_clarification") && (
         <section aria-label="Needed before submission" className="rounded-md border border-amber-300 bg-amber-50 px-4 py-3 text-amber-950">
           <h2 className="font-medium">{missing.length > 0 ? "Needed before submission" : "All call details are recorded"}</h2>
@@ -57,7 +79,7 @@ async function ApproverView({ id, version }: { id: string; version: number }) {
   const submissions = await getSubmissions(id);
   const shown = submissions.find((item) => item.version_number === version) ?? submissions[0];
   if (!shown) notFound();
-  const intake = await getSubmittedIntake(shown.version_id);
+  const { intake, sections, flags, hasText } = await getSubmittedContent(shown.version_id);
   return (
     <div className="space-y-6">
       <Heading company={intake.company_name} client={intake.client_name} status={shown.status} version={shown.version_number} date={`Submitted ${formatDateTime(shown.submitted_at)}`}>
@@ -78,6 +100,7 @@ async function ApproverView({ id, version }: { id: string; version: number }) {
           ))}
         </nav>
       )}
+      {hasText && <ProposalText sections={sections} flags={flags} />}
       <IntakeDetails intake={intake} />
       <History id={id} />
     </div>

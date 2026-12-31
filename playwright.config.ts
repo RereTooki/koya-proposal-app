@@ -20,5 +20,8 @@ export default defineConfig({
     { command: `node tests/claude-stub.ts ${stubPort}`, url: `http://127.0.0.1:${stubPort}/calls`, reuseExistingServer: false },
     { command: `node node_modules/next/dist/bin/next start -p ${port}`, url: `http://localhost:${port}/login`, reuseExistingServer: false,
       env: { ANTHROPIC_API_KEY: "made-up-key-for-tests", ANTHROPIC_MODEL: "claude-sonnet-5-6", ANTHROPIC_BASE_URL: `http://127.0.0.1:${stubPort}` } },
+    // The same app with a Claude setting that is wrong, to see what a person is told.
+    { command: `node node_modules/next/dist/bin/next start -p ${port + 2}`, url: `http://localhost:${port + 2}/login`, reuseExistingServer: false,
+      env: { ANTHROPIC_API_KEY: "made-up-key-for-tests", ANTHROPIC_MODEL: "not-a-priced-model", ANTHROPIC_BASE_URL: `http://127.0.0.1:${stubPort}` } },
   ],
 });
