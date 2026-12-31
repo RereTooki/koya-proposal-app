@@ -5,12 +5,12 @@ import { useState, useTransition } from "react";
 import { formatDateTime } from "@/lib/format";
 import { createClientLink, createDocument, decideApproval, revokeClientLink, submitForApproval, type ActionResult } from "./approval-actions";
 
-const button = "rounded-md border border-stone-300 bg-white px-4 py-2 hover:bg-stone-100 disabled:opacity-50";
-const primary = "rounded-md bg-teal-800 px-4 py-2 font-medium text-white hover:bg-teal-900 disabled:opacity-50";
-const panel = "rounded-md border border-stone-200 bg-white p-5 sm:p-6";
+export const button = "rounded-md border border-stone-300 bg-white px-4 py-2 hover:bg-stone-100 disabled:opacity-50";
+export const primary = "rounded-md bg-teal-800 px-4 py-2 font-medium text-white hover:bg-teal-900 disabled:opacity-50";
+export const panel = "rounded-md border border-stone-200 bg-white p-5 sm:p-6";
 
 /** One action at a time. The page is read again afterwards, whatever happened. */
-function useAction() {
+export function useAction() {
   const router = useRouter();
   const [message, setMessage] = useState<string | null>(null);
   const [busy, start] = useTransition();
@@ -31,7 +31,7 @@ function useAction() {
   return { run, message, busy };
 }
 
-const Problem = ({ text }: { text: string | null }) => text && <p role="alert" className="mt-3 rounded-md border border-red-300 bg-red-50 px-4 py-2 text-red-900">{text}</p>;
+export const Problem = ({ text }: { text: string | null }) => text && <p role="alert" className="mt-3 rounded-md border border-red-300 bg-red-50 px-4 py-2 text-red-900">{text}</p>;
 
 type SubmitProps = { proposalId: string; versionId: string; terms: { id: string; label: string }[] };
 export function SubmitPanel({ proposalId, versionId, terms }: SubmitProps) {
@@ -101,7 +101,7 @@ export function DocumentsPanel({ proposalId, documents, approved, isOwner, curre
   return (
     <section aria-labelledby="documents-heading" className={panel}>
       <h2 id="documents-heading" className="text-lg font-semibold">Approved document</h2>
-      <p className="mt-1 text-sm text-stone-600">Nothing is emailed by this application yet. Download the PDF, or give the client a link.</p>
+      <p className="mt-1 text-sm text-stone-600">Making a PDF or a link sends nothing. Email is sent only when you choose to.</p>
       {approved && existing?.status !== "ready" && (
         <div className="mt-3">
           {existing?.status === "failed" && <p className="mb-2 text-red-800">The last attempt to make the PDF failed. The approval is kept.</p>}

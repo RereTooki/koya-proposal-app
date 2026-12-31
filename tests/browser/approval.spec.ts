@@ -112,7 +112,7 @@ test("T03, T05, T44, T50, T51, T54: files, generation, rejection, correction, ap
   await documents.getByRole("button", { name: /^Create the final PDF/ }).click();
   const downloadLink = documents.getByRole("link", { name: "Download PDF" });
   await expect(downloadLink).toBeVisible({ timeout: 30_000 });
-  await expect(documents).toContainText("Nothing is emailed");
+  await expect(documents).toContainText("sends nothing");
 
   const [download] = await Promise.all([page.waitForEvent("download"), downloadLink.click()]);
   const final = await pdfText(await readFile(await download.path()));
@@ -181,4 +181,33 @@ test("T46: an approver with an old tab cannot approve a version the owner has ch
   await expect(reviewer.getByRole("button", { name: /^Approve version/ })).toHaveCount(0);
   const { data } = await admin.from("approval_requests").select("status, version:proposal_versions!inner(proposal_id)").eq("version.proposal_id", made.id);
   expect(data!.map((row) => row.status)).toEqual(["superseded"]);
+});
+
+test("T13: a price without a currency is kept as a draft and cannot be submitted", async ({ page, owner }) => {
+  test.setTimeout(120_000);
+  const { data, error } = await admin.rpc("create_proposal", { p_actor_id: owner.id, p_submission_key: randomUUID(),
+    p_intake: { ...details, company_name: `Flow ${randomUUID().slice(0, 8)}`, estimated_pricing: { type: "fixed", currency: "", min_minor: 500000000, max_minor: 500000000, note: "" } } });
+  if (error) throw error;
+  await page.goto(`/proposals/${data[0].proposal_id}`);
+  await page.getByRole("button", { name: "Generate proposal" }).click();
+  await expect(page.getByText("The text was generated and saved as version 2.")).toBeVisible({ timeout: 30_000 });
+  // There is no price to confirm without a currency, and submission is closed.
+  await expect(page.getByRole("button", { name: "Confirm this price" })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Submit for approval" })).toHaveCount(0);
+  await expect(page.getByText(/price/i).first()).toBeVisible();
+});
+
+test("T70: markup inside a supporting file and its name is shown as text", async ({ page, owner }) => {
+  test.setTimeout(120_000);
+  let ran = false;
+  page.on("dialog", (dialog) => { ran = true; void dialog.dismiss(); });
+  const made = await draft(owner);
+  await page.goto(`/proposals/${made.id}`);
+  const markup = "<img src=x onerror=alert(1)><script>alert(2)</script> ships daily.";
+  await page.getByLabel("Add files").setInputFiles([file("<b>notes.txt", text(markup))]);
+  await expect(page.getByRole("region", { name: "Supporting files" }).getByText("Read successfully")).toBeVisible({ timeout: 30_000 });
+  await page.getByRole("button", { name: "Generate proposal" }).click();
+  await expect(page.getByRole("group", { name: "Sources from supporting files" })).toContainText(markup, { timeout: 30_000 });
+  await expect(page.locator("main img[src='x'], main b")).toHaveCount(0);
+  expect(ran).toBe(false);
 });

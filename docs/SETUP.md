@@ -14,7 +14,7 @@ Written for someone doing this for the first time. Do the steps in order. Each p
 | Now | Part A: Node 24 |
 | Now | Part B: Supabase test project |
 | Now | Part C: create the two test accounts |
-| At Phase 6 (verify the domain early) | Part D: Resend and `mail.reretooki.com` |
+| Now (the domain can take a day to verify) | Part D: Resend and `mail.reretooki.com` |
 | After Phase 1 | Part E: GitHub |
 | Before Phase 3 | Part F: Anthropic key |
 | After Phase 2 | Part G: Supabase live project and Vercel |
@@ -74,19 +74,30 @@ npm run user:create -- --email approver@example.com --name "Ada Approver" --role
 
 Each command shows a password once. Save it in your password manager.
 
-## Part D: Resend and the sending subdomain (Phase 6; do not start yet)
+## Part D: Resend and the sending subdomain
 
-Each click will be given at the time. Outline:
+On 31 December 2026 the public nameservers of `reretooki.com` were `ns1.qservers.net` and `ns2.qservers.net`, so its records are edited at QServers. `mail.reretooki.com` already has a CNAME to the website. Leave it: Resend's records sit under names below it.
 
-1. Create a free account at <https://resend.com>.
-2. Under **Domains**, add `mail.reretooki.com`.
-3. Confirm who runs DNS for `reretooki.com`. On 30 December 2026 its public nameservers were `ns1.qservers.net` and `ns2.qservers.net`, so records are likely added in the QServers DNS editor. Check again before changing anything.
-4. Add exactly the records Resend shows. Do not edit or delete existing records.
-5. Click **Verify**. It can take minutes or hours, so verify early.
-6. Create an API key and put it in `.env.local`.
-7. After the app is deployed, add one webhook pointing to it and copy its signing secret.
+**Do not change or delete any existing record**, in particular the root A, AAAA, CNAME, NS and MX records. Do not buy a plan or add a card.
 
-**Free plan:** 100 emails a day, 3,000 a month, attachments included.
+1. **Account.** At <https://resend.com> create a free account.
+2. **Domain.** **Domains** > **Add Domain** > type `mail.reretooki.com`.
+3. **Region.** Choose **Ireland (eu-west-1)** before adding it. Leave receiving, open tracking and click tracking off.
+4. **Records.** Resend now lists the records (a DKIM record, an SPF pair and an MX, under names such as `send` and `resend._domainkey`). Copy them from that page only. Keep it open.
+5. **QServers.** Sign in to QServers, open cPanel > **Zone Editor** > **Manage** next to `reretooki.com` (or the DNS Manager in the client area). For each record, **Add Record**, choose the same type, paste the name, value and, for MX, the priority. If the editor shows `.reretooki.com.` after the name field or adds it on saving, do not let it appear twice.
+6. **Verify.** In Resend click **Verify**. It can take from minutes to a day. Wait for **Verified**.
+7. **Key.** **API Keys** > **Create API Key**: permission **Sending access**, domain `mail.reretooki.com`. Copy it once.
+8. **`.env.local`.** Open the file in your editor and set the values. Never paste them into a chat:
+   - `RESEND_API_KEY=` the key
+   - `EMAIL_FROM=Koya Proposal App <proposals@mail.reretooki.com>`
+   - `EMAIL_DOMAIN_VERIFIED=true` (only when step 6 shows Verified)
+9. **Live test.** Restart the app, and send one approved test proposal whose client email is your own inbox. Check the sender, recipient, wording, link and that the attachment opens. Record its SHA-256 against the fingerprint on screen.
+
+While the app runs on your computer the link in the email opens only on your computer, and no webhook can reach it, so the status stays Accepted until it is deployed or you record what Resend shows.
+
+**After deployment:** add `RESEND_API_KEY`, `EMAIL_FROM`, `EMAIL_DOMAIN_VERIFIED`, `APP_URL` (the site's https address) and a new random `CRON_SECRET` to Vercel; add one webhook in Resend for `https://<your-site>/api/webhooks/resend` with the events sent, delivered, delivery_delayed, bounced, complained, failed and suppressed; put its signing secret in Vercel as `RESEND_WEBHOOK_SECRET`; redeploy.
+
+**Free plan:** 100 emails a day, 3,000 a month, 40 MB per email after encoding, 30 days of data.
 
 ## Part E: GitHub
 

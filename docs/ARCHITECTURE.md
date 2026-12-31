@@ -23,6 +23,8 @@ Row-level security controls reading. Nobody writes to tables directly: every cha
 | `proposal_versions` | Permanent copies of content, each with a hash |
 | `approval_requests` | One request and decision per version |
 | `generation_runs` | One row per request for Claude to write text: status, attempts, tokens and cost |
+| `deliveries` | One email: frozen content, status, provider reference. Permanent |
+| `delivery_events` | Signed provider events, each applied once. Permanent |
 | `audit_events` | Permanent history of actions |
 
 `approval_queue` is a view with one row per submission. It takes names and version numbers from the submitted version, and the reader's own access rules apply to it. Approvers use it instead of `proposals`, which holds the owner's latest unsent edits. A submission replaced by a newer edit shows as Superseded, so an approver knows it can no longer be decided.
@@ -182,27 +184,35 @@ $env:LIVE_CLAUDE="1"; $env:LIVE_DIR="C:\Temp\koya-live"; npx playwright test -c 
 
 **Cookies.** `src/proxy.ts` refreshes the session. Inside the app, only signing in and out write cookies, because a cookie change during a save makes Next.js reload the page.
 
-## Email delivery (planned, Phase 6)
+## Email delivery
 
-PDF export and client links never depend on email. Resend's official Node.js SDK is used on the server only.
+PDF export and client links never depend on email. Resend's official Node.js SDK is used on the server only. Built and tested with a pretend Resend server; not yet tested with the real one.
 
-**Adapter.** Delivery code knows only this interface, so the provider can be replaced without touching approval or delivery rules:
+**Adapter** (`src/lib/email/provider.ts`). Delivery code knows only this, so the provider can be replaced without touching approval or delivery rules:
 
 | Function | Returns |
 |---|---|
-| `send(message, idempotencyKey)` | `accepted`, `rejected` or `unknown`, with the provider's ID and a safe error |
-| `readEvent(rawBody, headers)` | A verified delivery event, or a rejection |
+| `send(message, idempotencyKey)` | `accepted` with the provider's ID, or `rejected` or `unknown` with a short code from a known list |
+| `readEvent(rawBody, headers)` | A verified delivery event, or nothing |
 
-**Sending**
-1. The database checks that the current version is approved, then claims the delivery. Only one can be active per version.
-2. The recipient, subject, body and PDF hash are frozen in the delivery record.
-3. The server rechecks the PDF hash and size, then calls Resend once with the key `delivery/<delivery id>` and a tag holding the delivery ID.
-4. A clear rejection becomes Failed. A timeout or lost connection becomes Unknown.
+**Before sending** the owner sees the recipient, sender, reply address, subject, message, attachment name and size and the PDF fingerprint, and must tick that they checked them.
 
-**Status.** Pending → Sending → Accepted → Delivered, Delayed, Bounced, Complained, Failed or Unknown. Accepted only means Resend took the email.
+**Sending** (`src/lib/email/delivery.ts`)
+1. The server reads the stored PDF and checks its hash and encoded size (Resend's limit is 40 MB).
+2. `claim_delivery` locks the proposal, checks that the current version is approved, that the recipient is the approved client address and the hash is the export's, applies the limits, creates the client link and freezes the record. The audit entry is in the same transaction, so nothing is sent that could not be logged.
+3. Resend is called once, with the key `delivery/<delivery id>` and a tag holding the delivery ID.
+4. `finish_delivery` records Accepted, Failed or Unknown.
 
-**Webhooks.** One endpoint (the Free plan allows one). The signature is checked against the raw body. Events are stored by their ID so a repeat has no effect, and a late older event cannot move a status backwards. The delivery tag links an event to its record even if the send response was lost.
+**One live delivery per version**, enforced by a unique index. Only Failed, Bounced or Suppressed leaves room for another.
 
-**Unknown sends.** A retry uses the same key and identical content, so Resend does not send twice. Resend keeps keys for 24 hours; the app stops at 23. After that a person checks Resend and records the outcome.
+**Status.** Sending, then Accepted, Delayed, Delivered, Bounced, Complained, Suppressed, Failed or Unknown. Accepted only means Resend took the email. Delivered and Bounced come only from a signed event or from a person's written check.
 
-**Free plan limits.** 100 emails a day, 3,000 a month, 3 domains, 1 webhook endpoint, 30 days of data.
+**Unknown sends.** Nothing is retried automatically. The owner may retry within 23 hours of the first attempt: same key, and the database refuses unless the content hash is identical. A retry that is refused stays Unknown. After 23 hours only a written check can close it, and only then can "never sent" be recorded.
+
+**Client link.** The token in each email is worked out from the delivery ID with the server's secret, so a retry is identical and only its hash is stored. A withdrawn or expired link is not sent again.
+
+**Webhook** (`/api/webhooks/resend`). The signature is checked against the raw body, and old signatures are refused. Events are stored by ID, a repeat has no effect, a late older event cannot move a status backwards, and an event naming another email is not applied.
+
+**Daily task** (`/api/cron/daily`, 03:00 UTC, needs `CRON_SECRET`). Marks interrupted sends Unknown and expires interrupted generation runs, PDF creation and file reading. It calls no outside service and is safe to run repeatedly.
+
+**Limits.** 10 emails a user an hour and 90 a day for the team, under Resend Free's 100 a day and 3,000 a month.

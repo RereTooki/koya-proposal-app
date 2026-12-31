@@ -27,6 +27,8 @@ try {
     materials: "select * from public.materials order by created_at, id",
     exports: "select * from public.exports order by created_at, id",
     client_links: "select * from public.client_links order by created_at, id",
+    deliveries: "select * from public.deliveries order by created_at, id",
+    delivery_events: "select * from public.delivery_events order by received_at, id",
     migrations: "select name, checksum from private.migrations order by name",
   };
   // A backup is taken before migration 0005 is applied, when this table does not exist yet.
@@ -38,6 +40,11 @@ try {
   if (!(await db.query("select to_regclass('public.materials') as found")).rows[0].found) {
     for (const name of ["materials", "exports", "client_links"]) delete queries[name];
     console.log("Migration 0008 is not applied, so there are no file or link records to back up.");
+  }
+  if (!(await db.query("select to_regclass('public.deliveries') as found")).rows[0].found) {
+    delete queries.deliveries;
+    delete queries.delivery_events;
+    console.log("Migration 0009 is not applied, so there are no delivery records to back up.");
   }
   for (const [name, sql] of Object.entries(queries)) data[name] = (await db.query(sql)).rows;
   await db.query("commit");

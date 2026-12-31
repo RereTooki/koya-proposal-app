@@ -9,7 +9,8 @@ if (!process.env.NEXT_PUBLIC_SUPABASE_URL?.includes("mkopxofgucuxgzuyyzsm")) thr
 
 const next = (port: number, env: Record<string, string>) => ({
   command: `node node_modules/next/dist/bin/next start -p ${port}`, cwd: "../..", url: `http://localhost:${port}/login`,
-  reuseExistingServer: false, stdout: "pipe" as const, env,
+  // These runs test Claude only, so email is switched off in them.
+  reuseExistingServer: false, stdout: "pipe" as const, env: { ...env, RESEND_API_KEY: "", RESEND_BASE_URL: "http://127.0.0.1:9" },
 });
 
 export default defineConfig({

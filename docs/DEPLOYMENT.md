@@ -30,7 +30,9 @@ On your computer only, never in Vercel:
 | `SUPABASE_DB_URL` | Migrations and backup |
 | `ALLOW_TEST_DATA` | Automated tests, in `.env.local` only |
 
-Not needed yet: `APP_URL` (nothing reads it), the Claude settings (Phase 3), and the email settings and `CRON_SECRET` (Phase 6).
+For generation and email (all server only): `ANTHROPIC_API_KEY`, `ANTHROPIC_MODEL`, `APP_URL`, `RESEND_API_KEY`, `EMAIL_FROM`, `EMAIL_DOMAIN_VERIFIED`, `RESEND_WEBHOOK_SECRET`, `CRON_SECRET`. See `SETUP.md`, Parts D and F. The daily task is declared in `vercel.json`.
+
+**Before deploying this version**, apply migrations 0005 to 0009 to production, after a backup.
 
 A change to a variable in Vercel takes effect only after a new deployment.
 
@@ -93,7 +95,7 @@ Before going further, confirm all of these:
 
 ## 5. Create the tables and accounts
 
-**Migrations**, applied in order (0001 to 0004), each all-or-nothing:
+**Migrations**, applied in order (0001 to 0009), each all-or-nothing:
 
 ```powershell
 npm run db:migrate:live

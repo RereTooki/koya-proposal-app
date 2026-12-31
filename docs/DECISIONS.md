@@ -63,3 +63,12 @@
 | 59 | Client links are served by the app, not by a storage address | Withdrawing one takes effect immediately | The file passes through a server function |
 | 60 | A client link keeps working after the proposal is edited | The client keeps seeing what was approved and given to them | The owner must withdraw it if it should stop |
 | 61 | The bundled font is Noto Sans | The built-in PDF fonts have no naira sign | About 1.3 MB in the repository |
+| 62 | Nothing is sent until the owner sets `EMAIL_DOMAIN_VERIFIED=true` | A sending-only key cannot ask Resend whether the domain is verified | One more setting; Resend itself still refuses an unverified sender |
+| 63 | The link token is derived from the delivery ID and the server secret | A retry must be identical, without storing the token | Changing the Supabase secret key makes open retries refuse, which is safe |
+| 64 | One live delivery per approved version; a new one only after Failed, Bounced or Suppressed | No duplicate emails | Sending an approved version again on purpose needs the client link or a new approval |
+| 65 | A refused retry stays Unknown | The refusal says nothing about the first attempt | A person has to check |
+| 66 | A server error or lost connection from Resend is Unknown, not Failed | The email may have been taken | More manual checks during an outage |
+| 67 | Send limits: 10 a user an hour, 90 a day for the team | Stay inside the free plan | A busy day has to wait |
+| 68 | Replies go to the salesperson's sign-in email | The sending subdomain receives no mail | That address is visible to the client |
+| 69 | The scheduled task is one Vercel cron a day | No new service | An interrupted send shows as Unknown on screen at once, but is written down only the next day or on retry |
+| 70 | A sending-only Resend key limited to `mail.reretooki.com` | Least access | The app cannot look an email up; events and a person do that |

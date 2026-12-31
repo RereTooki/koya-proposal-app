@@ -31,6 +31,15 @@ const messages = {
   FILE_LIMIT: "This proposal already has five files. Remove one first.",
   FILE_TOO_LARGE: "The file is larger than 4 MB.",
   FILE_EMPTY: "The file is empty.",
+  RECIPIENT_CHANGED: "The client's email address is not the one you checked. Reload the page. Nothing was sent.",
+  DOCUMENT_CHANGED: "The PDF is not the one you checked. Reload the page. Nothing was sent.",
+  LIMIT_SEND_HOURLY: "You have reached the limit of 10 emails in an hour. Try again later.",
+  LIMIT_SEND_DAILY: "The team has reached the limit of 90 emails in 24 hours. Try again later.",
+  DELIVERY_SETTLED: "This delivery is no longer waiting for that. Reload the page.",
+  RETRY_CLOSED: "More than 23 hours have passed, so retrying could send it twice. Check Resend and record what you find.",
+  LINK_WITHDRAWN: "The link in this email has been withdrawn or has expired, so it was not sent again.",
+  CONTENT_CHANGED: "The email would no longer be identical, so it was not sent again. Check Resend and record what you find.",
+  TOO_SOON: "A retry is still safe, so “never sent” cannot be recorded yet. Retry, or check again after 23 hours.",
   HISTORY_IS_PERMANENT: "Saved history cannot be changed.",
 } as const;
 

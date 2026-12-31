@@ -5,6 +5,8 @@ import type { Flag } from "@/lib/generation/commitments";
 import type { Term } from "@/lib/generation/sections";
 import type { Source } from "@/lib/generation/sources";
 import type { Material } from "./materials-panel";
+import type { Delivery } from "./delivery-panel";
+import { reasonFor } from "@/lib/email/delivery";
 import { readStoredIntake, type StoredIntake } from "@/lib/intake/stored";
 import { createUserClient } from "@/lib/supabase/server";
 import { changedItems, describeChange } from "@/lib/versions";
@@ -64,7 +66,8 @@ export async function getHistory(id: string): Promise<(HistoryItem & { actor: st
   const people = await supabase.from("profiles").select("id, full_name").in("id", [...new Set(data.flatMap((item) => item.actor_id ?? []))]);
   if (people.error) throw new Error("Could not load names");
   const names = new Map(people.data.map((person) => [person.id, person.full_name as string]));
-  return data.map((item) => ({ ...item, actor: names.get(item.actor_id) ?? "Unknown user" }));
+  // No actor means the email provider or the scheduled task did it.
+  return data.map((item) => ({ ...item, actor: item.actor_id ? names.get(item.actor_id) ?? "Unknown user" : "Recorded automatically" }));
 }
 
 export type VersionSummary = {
@@ -172,4 +175,26 @@ export async function getDocuments(id: string) {
       state: link.revoked_at ? "revoked" as const : Date.parse(link.expires_at) <= Date.now() ? "expired" as const : "active" as const,
     })),
   }));
+}
+
+/** Every email of this proposal, newest first. Row-level security limits who sees them. */
+export async function getDeliveries(id: string): Promise<(Delivery & { exportId: string; versionId: string })[]> {
+  const supabase = await createUserClient();
+  const { data, error } = await supabase.from("deliveries")
+    .select("id, export_id, version_id, recipient, status, attach_pdf, attempts, pdf_sha256, error_code, provider_id, first_attempt_at, last_attempt_at, lease_until, status_at, resolved_note, version:proposal_versions(version_number)")
+    .eq("proposal_id", id).order("created_at", { ascending: false });
+  if (error) throw new Error("Could not load the deliveries");
+  const now = Date.now();
+  return data.map((row) => {
+    // A send whose request died is unknown, whether or not the daily task has noted it yet.
+    const status = row.status === "sending" && Date.parse(row.lease_until) < now ? "unknown" : row.status;
+    const retryClosed = Date.parse(row.first_attempt_at) <= now - 23 * 3_600_000;
+    return {
+      id: row.id, exportId: row.export_id, versionId: row.version_id, recipient: row.recipient, status, attached: row.attach_pdf, attempts: row.attempts,
+      sha256: row.pdf_sha256, reason: ["failed", "unknown"].includes(status) ? reasonFor(row.error_code) : null, reference: row.provider_id,
+      lastAttempt: row.last_attempt_at, statusAt: row.status_at, note: row.resolved_note,
+      version: (row.version as unknown as { version_number: number }).version_number,
+      canRetry: status === "unknown" && !retryClosed, retryClosed,
+    };
+  });
 }

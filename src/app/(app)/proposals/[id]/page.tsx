@@ -16,9 +16,12 @@ import { GeneratePanel, GenerationProvider } from "./generate-panel";
 import { ConfirmTerm, DismissFlag } from "./review-tools";
 import { AppSectionTools, WrittenSectionTools } from "./section-tools";
 import { GenerationUsage } from "./usage";
-import { getDecisions, getDocuments, getHistory, getMaterials, getOwnProposal, getSubmissions, getSubmittedContent, readProposalId, type HistoryItem } from "./data";
+import { getDecisions, getDeliveries, getDocuments, getHistory, getMaterials, getOwnProposal, getSubmissions, getSubmittedContent, readProposalId, type HistoryItem } from "./data";
 import { DecisionPanel, DocumentsPanel, SubmitPanel } from "./approval-panels";
 import { MaterialsPanel } from "./materials-panel";
+import { DeliveryPanel } from "./delivery-panel";
+import { closedStatuses, previewDelivery } from "@/lib/email/delivery";
+import { emailSettings } from "@/lib/email/settings";
 
 export const metadata: Metadata = { title: "Proposal" };
 
@@ -49,6 +52,11 @@ async function OwnerView({ user, proposal, saved, restoredFrom }: OwnerProps) {
   const decision = decisions.find((item) => item.versionId === proposal.versionId);
   const approved = status === "approved" ? { versionId: proposal.versionId, version: current_version } : null;
   const recorded = writeAppParts(intake);
+  const deliveries = await getDeliveries(id);
+  const sendable = canGenerate && approved ? documents.find((item) => item.versionId === approved.versionId && item.status === "ready") : undefined;
+  const open = sendable && !deliveries.some((item) => item.versionId === sendable.versionId && !closedStatuses.includes(item.status));
+  const email = emailSettings();
+  const preview = open && !("missing" in email) ? await previewDelivery(sendable.id, email.from, (await (await createUserClient()).auth.getUser()).data.user?.email ?? null) : null;
   return (
     // A new key after every change, so the controls start from what the server now holds.
     <GenerationProvider key={`${current_version}-${latest?.id}-${latest?.status}`} {...ids} version={current_version} latest={latest}
@@ -68,6 +76,8 @@ async function OwnerView({ user, proposal, saved, restoredFrom }: OwnerProps) {
       </Heading>
       <DecisionNotice status={status} decision={decision} />
       <DocumentsPanel proposalId={id} documents={documents} approved={approved} isOwner currentApprovedVersion={approved?.version ?? null} />
+      <DeliveryPanel deliveries={deliveries} isOwner={canGenerate} unavailable={Boolean(open) && "missing" in email}
+        send={preview && !("missing" in email) ? { exportId: sendable!.id, preview, localLink: email.appOrigin.startsWith("http://") } : null} />
       {canGenerate && <MaterialsPanel proposalId={id} materials={materials} />}
       {canGenerate && (
         <GeneratePanel missing={needed} hasText={proposal.hasText} unknown={latest === undefined} />
@@ -114,6 +124,7 @@ async function ApproverView({ id, version }: { id: string; version: number }) {
   const { intake, sections, flags, terms, sources, hasText, contentHash } = await getSubmittedContent(shown.version_id);
   const [decisions, documents] = await Promise.all([getDecisions(id), getDocuments(id)]);
   const decision = decisions.find((item) => item.versionId === shown.version_id);
+  const deliveries = (await getDeliveries(id)).filter((item) => item.versionId === shown.version_id);
   return (
     <div className="space-y-6">
       <Heading company={intake.company_name} client={intake.client_name} status={shown.status} version={shown.version_number} date={`Submitted ${formatDateTime(shown.submitted_at)}`}>
@@ -141,6 +152,7 @@ async function ApproverView({ id, version }: { id: string; version: number }) {
       <DocumentsPanel proposalId={id} documents={documents.filter((item) => item.versionId === shown.version_id)} isOwner={false}
         approved={shown.status === "approved" ? { versionId: shown.version_id, version: shown.version_number } : null}
         currentApprovedVersion={shown.status === "approved" ? shown.version_number : null} />
+      <DeliveryPanel deliveries={deliveries} isOwner={false} unavailable={false} send={null} />
       {hasText && <TermsCard terms={terms} />}
       {hasText && <ProposalText sections={sections} flags={flags} sources={sources} />}
       <IntakeDetails intake={intake} />
@@ -216,6 +228,17 @@ function describe({ action, details }: HistoryItem): string {
     case "document.failed": return `${version}: making the final PDF failed. The approval is kept`;
     case "client_link.created": return `${version}: client link created`;
     case "client_link.revoked": return "Client link withdrawn";
+    case "delivery.requested": return `${version}: email to ${details.recipient} started`;
+    case "delivery.retried": return `Email retried safely (attempt ${details.attempt})`;
+    case "delivery.accepted": return `Email accepted by Resend, not yet confirmed delivered`;
+    case "delivery.delivered": return "Email delivered";
+    case "delivery.delayed": return "Email delayed";
+    case "delivery.bounced": return "Email bounced";
+    case "delivery.complained": return "Email reported as spam";
+    case "delivery.suppressed": return "Email not sent: the address is blocked by Resend";
+    case "delivery.failed": return "Email not sent";
+    case "delivery.unknown": return "Email outcome unknown";
+    case "delivery.verified": return `Email checked by hand and recorded as ${details.outcome}`;
     default: return action;
   }
 }
