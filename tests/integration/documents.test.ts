@@ -1,13 +1,14 @@
 import { beforeAll, describe, expect, it, vi } from "vitest";
-import { GET } from "@/app/d/[token]/route";
+import { POST } from "@/app/d/route";
 import { createFinalDocument, readStoredDocument, sha256 } from "@/lib/documents/store";
-import { admin, intake, newVisitor, saveVersion, signedInUser, submittedProposal, withDatabase, type TestUser } from "./helpers";
+import { admin, intake, linkRequest, newVisitor, saveVersion, signedInUser, submittedProposal, withDatabase, type TestUser } from "./helpers";
 
 let owner: TestUser, other: TestUser, approver: TestUser;
 beforeAll(async () => {
   [owner, other, approver] = await Promise.all([signedInUser("docowner", "salesperson"), signedInUser("docother", "salesperson"), signedInUser("docapprover", "approver")]);
 });
-vi.spyOn(console, "error").mockImplementation(() => undefined);
+const logged: string[] = [];
+for (const level of ["error", "warn", "info", "log"] as const) vi.spyOn(console, level).mockImplementation((...items) => { logged.push(items.map(String).join(" ")); });
 
 async function approvedProposal() {
   const made = await submittedProposal(owner);
@@ -22,7 +23,7 @@ const link = async (exportId: string, as = owner) => {
   const result = await admin.rpc("create_client_link", { p_actor_id: as.id, p_export_id: exportId, p_token_hash: sha256(token) });
   return { token, error: result.error };
 };
-const open = (token: string) => GET(new Request("http://localhost/d/x"), { params: Promise.resolve({ token }) });
+const open = (token: unknown, headers?: Record<string, string>) => POST(linkRequest(token, headers));
 
 describe("approved documents", () => {
   it("makes a PDF only for an approved version", async () => {
@@ -125,7 +126,46 @@ describe("approved documents", () => {
     await withDatabase((db) => db.query("update public.client_links set expires_at = now() - interval '1 second' where token_hash = $1", [sha256(second.token)]));
     expect((await open(second.token)).status).toBe(410);
     expect((await open("x".repeat(43))).status).toBe(404);
-    expect((await open("../secret")).status).toBe(404);
+    for (const token of ["../secret", "", null, 7, ["x".repeat(43)], "x".repeat(2000)]) expect((await open(token)).status).toBe(404);
     for (const client of [other.client, approver.client]) expect((await client.from("client_links").select("id").eq("export_id", file.id)).data).toEqual([]);
+  });
+
+  it("T60, T95: a client link answers only its own page, and never repeats or logs the token", async () => {
+    const { proposalId, versionId } = await approvedProposal();
+    await createFinalDocument(owner.id, versionId);
+    const file = await made(proposalId);
+    const { token } = await link(file.id);
+    const changed = (token[0] === "A" ? "B" : "A") + token.slice(1);
+    const foreign: Record<string, string>[] = [{ origin: "https://elsewhere.test" }, { origin: "null" }, { "sec-fetch-site": "cross-site" }, { "sec-fetch-site": "same-site" }];
+    for (const headers of foreign) {
+      expect((await open(token, headers)).status).toBe(403);
+    }
+    const bare = linkRequest(token);
+    bare.headers.delete("origin");
+    expect((await POST(bare)).status).toBe(403);
+    // The kind of request another site's form can make.
+    expect((await open(token, { "content-type": "text/plain" })).status).toBe(404);
+
+    const good = await open(token);
+    expect(good.status).toBe(200);
+    expect(good.headers.get("cache-control")).toBe("no-store");
+    expect(good.headers.get("referrer-policy")).toBe("no-referrer");
+    const refused = [await open(changed), await open(token, { origin: "https://elsewhere.test" })];
+    // A stored file that no longer matches its record is not shown.
+    const { data: kept } = await admin.storage.from("documents").download(file.storage_path);
+    try {
+      await admin.storage.from("documents").update(file.storage_path, Buffer.from("%PDF-altered"), { contentType: "application/pdf", cacheControl: "0" });
+      const altered = await open(token);
+      expect(altered.status).toBe(503);
+      refused.push(altered);
+    } finally {
+      await admin.storage.from("documents").update(file.storage_path, kept!, { contentType: "application/pdf", cacheControl: "0" });
+    }
+    expect(refused[0]!.status).toBe(404);
+    for (const response of [good, ...refused]) expect(JSON.stringify([...response.headers])).not.toContain(token);
+    for (const response of refused) expect(await response.text()).not.toContain(token);
+    expect(logged.join("\n")).toContain("does not match its record");
+    expect(logged.join("\n")).not.toContain(token);
+    expect(logged.join("\n")).not.toContain(changed);
   });
 });

@@ -213,3 +213,15 @@ This saves all records and the list of accounts (no passwords) to a file in `bac
 - [ ] Two-step sign-in is on for your GitHub, Supabase and Vercel accounts.
 - [ ] `db:check:live` shows `tables without rls: 0`.
 - [ ] If a secret is ever exposed: create a new one in Supabase, update Vercel and `.env.live.local`, redeploy, then delete the old one.
+
+## 11. Moving to client links without the token in the path
+
+No database change and no new setting. Deploy first, then withdraw, so that no link in the old form is made in between.
+
+1. **Preview.** Push the branch. In the Preview deployment, signed in with a test account, open an approved proposal and choose **Create client link**. Open the link in a private window. If Vercel asks for a sign-in first, that is Preview's own protection.
+2. In Vercel, open **Logs** within the hour. The requests must read `/d/`, `/d` and `/d/view.js` only, with nothing after `/d/` but `view.js`.
+3. **Production.** Merge to `main` and wait for the deployment to be Ready.
+4. **Withdraw every link made before that deployment**, as the proposal's owner, with **Withdraw** beside each. This matters: an old token already in a log would still open the document in the new form of address.
+5. Check that an old link says it no longer works, make one new link, open it, and check the log as in step 2. Then mark T95.
+
+To go back, promote the previous deployment. Links made in the new form do not open there.

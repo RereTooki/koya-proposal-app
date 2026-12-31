@@ -45,19 +45,19 @@ describe("email settings", () => {
 describe("the client email", () => {
   it("uses the wording of the supplied template", () => {
     const supplied = readFileSync("assets/client-email-template.md", "utf8").replace(/\r/g, "");
-    const text = fillBody(bodyTemplate("Amara", "Sam", false), "https://x.test/d/t").text;
+    const text = fillBody(bodyTemplate("Amara", "Sam", false), "https://x.test/d/#t").text;
     for (const paragraph of text.split("\n\n").slice(1, 5)) {
-      expect(supplied).toContain(paragraph.replace("https://x.test/d/t", "{{proposal_link}}"));
+      expect(supplied).toContain(paragraph.replace("https://x.test/d/#t", "{{proposal_link}}"));
     }
     expect(subjectFor("Harbour Ltd")).toBe("Proposal for Harbour Ltd");
     expect(text.startsWith("Hi Amara,")).toBe(true);
     expect(text.endsWith("Sam\n\nKoya Talent")).toBe(true);
   });
   it("cannot be bent by what is typed into a name", () => {
-    const { text, html } = fillBody(bodyTemplate("<img src=x> {link}", "Sam", true), "https://x.test/d/t");
+    const { text, html } = fillBody(bodyTemplate("<img src=x> {link}", "Sam", true), "https://x.test/d/#t");
     expect(text.match(/https:\/\/x\.test/g)).toHaveLength(1);
     expect(html).not.toContain("<img");
-    expect(html).toContain('<a href="https://x.test/d/t">');
+    expect(html).toContain('<a href="https://x.test/d/#t">');
     expect(subjectFor("A\r\nBcc: x@y.z")).toBe("Proposal for A Bcc: x@y.z");
   });
   it("counts the attachment as it is encoded (T91)", () => {

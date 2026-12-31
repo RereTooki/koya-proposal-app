@@ -1,5 +1,6 @@
 import "server-only";
 import { createHmac, randomUUID } from "node:crypto";
+import { clientLinkPath } from "@/lib/client-link";
 import { documentFrom, filenameFor, readStoredDocument, sha256 } from "@/lib/documents/store";
 import { serverEnv } from "@/lib/env";
 import { toAppError } from "@/lib/errors";
@@ -58,7 +59,7 @@ function result(status: string, sent: SendResult): DeliveryResult {
 type Frozen = { id: string; sender: string; recipient: string; replyTo: string | null; subject: string; template: string; origin: string; attach: boolean; sha256: string };
 
 function compose(frozen: Frozen, filename: string, bytes: Uint8Array): { message: EmailMessage; hash: string } {
-  const { text, html } = fillBody(frozen.template, `${frozen.origin}/d/${linkToken(frozen.id)}`);
+  const { text, html } = fillBody(frozen.template, `${frozen.origin}${clientLinkPath(linkToken(frozen.id))}`);
   const message: EmailMessage = {
     from: frozen.sender, to: frozen.recipient, replyTo: frozen.replyTo, subject: frozen.subject, text, html, deliveryId: frozen.id,
     attachment: frozen.attach ? { filename, bytes } : null,

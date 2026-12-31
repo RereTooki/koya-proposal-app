@@ -72,3 +72,4 @@
 | 68 | Replies go to the salesperson's sign-in email, or to `EMAIL_REPLY_TO` if that is a reserved test address; with neither, nothing is sent | The sending subdomain receives no mail | That address is visible to the client |
 | 69 | The scheduled task is one Vercel cron a day | No new service | An interrupted send shows as Unknown on screen at once, but is written down only the next day or on retry |
 | 70 | A sending-only Resend key limited to `mail.reretooki.com` | Least access | The app cannot look an email up; events and a person do that |
+| 71 | A client link's token goes after `#` and is sent in a request body; old addresses are refused, not redirected | Vercel logs every request path (F51) | Old links stop working, and the page needs JavaScript |

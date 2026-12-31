@@ -11,7 +11,7 @@ What could go wrong, what stops it, and what remains. Test IDs refer to `TEST_EV
 | Duplicate or repeated sending | One live delivery per version, idempotency key, no automatic retry (T56, T57) | After Resend's 24 hours a person's judgement is relied on |
 | Forged delivery reports | Signed webhooks, old signatures refused, repeats ignored (T97, T98) | Whoever holds the webhook secret |
 | Forged call to the daily task | Secret compared in constant time; the task only tidies (T81) | |
-| Stolen client link | 256-bit token, 30-day expiry, withdrawal (T60) | Anyone who is forwarded the email can open it |
+| Stolen client link | 256-bit token, 30-day expiry, withdrawal (T60); the token is never in a request address, so hosting logs do not hold it (T95) | Anyone who is forwarded the email can open it |
 | Secrets in browser code or logs | Server-only modules; codes are logged, not provider messages (T95, T75) | |
 | Instructions hidden in notes or files steering Claude | Text is data; schema, price and promise checks; a person reviews | Claude's wording still needs reading |
 | Script or markup in any text | Shown as text only, in pages and email (T70) | |

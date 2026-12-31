@@ -9,6 +9,10 @@
 - Real Claude has been run with supporting files once. It noticed that conflict and ignored that planted instruction; this does not show it always will.
 - A reported disagreement calls the files doc1 and doc2 in its wording; the heading gives the filenames.
 - The live email was sent from a local copy, so its link was a localhost address.
+- The deployed version still puts a client link's token in its path, so Vercel's request logs record it when the link is opened. The fix is built but not deployed, and T95 is not met until it is confirmed on Vercel.
+- Links made before that fix stop opening once it is deployed. Their tokens still work in the new form of address until each link is withdrawn, so all of them must be withdrawn.
+- Reloading a client link's page asks the reader to open the link from the email again, because the token is cleared from the address bar. The page needs JavaScript.
+- Some phones do not show a PDF inside a page; Download PDF is there for them. Not tried on a real phone.
 - PDF creation and file reading have not been run on Vercel.
 - No text recognition for scanned documents.
 - A client link keeps working after the proposal is edited, until withdrawn.

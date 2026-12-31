@@ -85,3 +85,9 @@ export async function submittedProposal(owner: TestUser) {
   const decision = { p_request_id: requestId, p_version_id: versionId, p_content_hash: version.data.content_hash as string };
   return { proposalId, versionId, requestId, decision };
 }
+
+/** The request the client link page makes. */
+export const linkRequest = (token: unknown, headers: Record<string, string> = {}) => new Request("http://localhost/d", {
+  method: "POST", body: JSON.stringify({ token }),
+  headers: { "content-type": "application/json", host: "localhost", origin: "http://localhost", "sec-fetch-site": "same-origin", ...headers },
+});
