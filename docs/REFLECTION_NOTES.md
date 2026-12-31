@@ -59,7 +59,7 @@ Built so far. See `TEST_EVIDENCE.md` for which are proven.
 |---|---|---|---|
 | Input / output price per million tokens | $2 / $10 | $4 / $20 | $0.10 / $0.50, for prompts up to 100,000 tokens |
 | Expected fit | Structured business writing from supplied facts | Harder reasoning than this task appears to need | Cheapest, but untested here |
-| Measured quality, cost and latency | Not measured yet (Phase 3) | Not measured | Not measured |
+| Measured quality, cost and latency | 31 Dec, 6 synthetic cases: whole proposal 6 to 9 seconds, $0.009 to $0.013; one section about 3 seconds, under $0.005 | Not measured | Not measured |
 
 **Reasoning so far:** the task is medium complexity. Code controls the highest-risk values, such as price and timeline, so the model mainly needs to write well and follow instructions. This will be updated with measured results.
 
@@ -86,3 +86,10 @@ All the tests passed on the second run, but a screenshot showed the page naming 
 ### Tests that passed only once (30 Dec)
 
 Two database tests passed on their first run and failed on the next, because records from the first run matched their search. A test that shares a database with earlier runs must search for something unique to itself, and be run twice.
+
+### What the real Claude did (31 Dec)
+
+Eight runs, $0.0505 in total. Claude ignored instructions hidden in the call details, left an unknown price and timeline alone, and repeated a recorded promise in its own words, which the checker noted. When rewriting Deliverables it listed more items than before, drawn from the recorded services. Nothing flagged this, so a person still has to read every section. These are few cases and do not show how it behaves in general.
+
+The one failed live call was caused by the test's own relay, which did not pass on the header that carried the key. Lesson: a test tool between the app and a service is one more thing that can be wrong.
+

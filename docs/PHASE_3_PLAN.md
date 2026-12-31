@@ -18,7 +18,7 @@ Approved by the project owner on 31 December 2026. Work happens on the `phase-3`
 | 3.1 (done 31 Dec) | Generation engine and migration `0005`, tested against a pretend Claude server | T20-T24, T28, T29, T72, T121, T122, T124-T126 | Every failure leaves the previous version unchanged |
 | 3.2 (done 31 Dec) | Generate button, progress, results, gaps and errors | Browser parts of the above; simulated T01, T02 | Clear on desktop and phone |
 | 3.3 (done 31 Dec) | Section editing and regeneration, price and timeline confirmation, commitment checker, flags | T04 (simulated), T25-T27, T123, T127 | Hashes prove other sections are identical; unsupported commitments block submission |
-| 3.4 | Usage display, live tests, full rerun of every earlier test | Live T01, T02, T04, T86 | Every Phase 3 test has a real recorded result |
+| 3.4 (done 31 Dec) | Usage display, live tests, full rerun of every earlier test | Live T01, T02, T04, T86 | Every Phase 3 test has a real recorded result |
 
 ## How generation works
 
@@ -90,7 +90,8 @@ It detects patterns. It does not prove that a statement is true, and the screen 
 - Cost is stored in whole millionths of a US dollar. If a timeout hides the usage, the cost is recorded as unknown, not zero.
 - A model with no known price is refused (`src/lib/generation/models.ts`).
 - Failure tests use a pretend Claude server and cost nothing.
-- Live tests happen only in step 3.4 and stop at $2 for a decision.
+- Live tests happen only in step 3.4 and stop at $2 for a decision. Step 3.4 used $0.0505 over 8 runs.
+- The owner of a proposal sees each run's tokens, estimated cost and time under "Generation usage".
 
 ## Release order
 

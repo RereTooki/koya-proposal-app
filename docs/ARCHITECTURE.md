@@ -140,6 +140,17 @@ Every change below makes a new permanent version through `save_version`, with it
 - The database keeps every flag on unchanged words, whatever list the app sends.
 - The check finds patterns. It cannot prove that a statement is true and can miss unusual wording, so a person must read the text.
 
+## Usage and live tests
+
+- **Generation usage** (`usage.tsx`) is shown on the proposal page to its owner only: result, tokens, estimated cost, model and time for the last 20 runs. Row-level security keeps the rows from everyone else.
+- **Live tests** are in `tests/live/` and are not part of any normal test command. They need `LIVE_CLAUDE=1` and `LIVE_DIR` (a folder outside the project), refuse any project but the test project, and stop at 8 runs or $2.
+
+```powershell
+$env:LIVE_CLAUDE="1"; $env:LIVE_DIR="C:\Temp\koya-live"; npx playwright test -c tests/live/live.config.ts -g smoke
+```
+
+- The smoke test calls Claude directly. The other tests go through `relay.ts` on this computer, which keeps a second record of what was sent and used, and never records headers.
+
 ## Dashboard search, filters and pages
 
 - Search, status and page are kept in the dashboard address, so Back and refresh keep them.

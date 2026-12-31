@@ -53,3 +53,5 @@
 | 49 | Another call detail turns a flag into a note only if it states the same claim | The approved rule, without letting one shared word count as proof | A true claim worded differently stays blocking until someone rewords it or gives a reason |
 | 50 | Price, timeline and discount statements are never supported by notes | They have their own exact confirmation | A client fact that mentions a cost or a payment also needs a reason |
 | 51 | Each sentence with a finding has its own flag | A reason is about one sentence | More entries to settle when a promise is repeated in different words |
+| 52 | Live Claude tests have their own configuration and must be switched on by name | A normal test run must never spend money | They are not repeated automatically when the code changes |
+| 53 | The usage display shows estimates to the proposal owner only | Approvers have no need for another person's usage, and the price can differ from the invoice | There is no organisation-wide view. The Claude Console has the billed amounts |

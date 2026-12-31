@@ -14,6 +14,7 @@ import { TermsCard } from "../terms-card";
 import { GeneratePanel, GenerationProvider } from "./generate-panel";
 import { ConfirmTerm, DismissFlag } from "./review-tools";
 import { AppSectionTools, WrittenSectionTools } from "./section-tools";
+import { GenerationUsage } from "./usage";
 import { getHistory, getOwnProposal, getSubmissions, getSubmittedContent, readProposalId, type HistoryItem } from "./data";
 
 export const metadata: Metadata = { title: "Proposal" };
@@ -83,6 +84,7 @@ async function OwnerView({ user, proposal, saved, restoredFrom }: OwnerProps) {
         </section>
       )}
       <IntakeDetails intake={intake} />
+      {canGenerate && <GenerationUsage id={id} />}
       <History id={id} />
     </div>
     </GenerationProvider>

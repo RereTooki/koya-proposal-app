@@ -60,6 +60,9 @@ test("T01 (simulated) generates from complete details and shows all six sections
   await expect(page.getByRole("button", { name: "Generate again" })).toBeEnabled();
   await page.screenshot({ path: "docs/screenshots/generate-result.png", fullPage: true });
 
+  // The owner sees what the run used.
+  await page.getByText("Generation usage").click();
+  await expect(page.getByText(/Input tokens: [\d,]+\. Output tokens: [\d,]+\. Estimated cost: \$\d+\.\d{4}\./)).toBeVisible();
   // Returning later shows the same result and starts nothing.
   await page.reload();
   await expect(done(page)).toBeVisible();
