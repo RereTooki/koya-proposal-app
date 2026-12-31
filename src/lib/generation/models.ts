@@ -10,3 +10,7 @@ export const modelPrices = {
 
 export type ModelId = keyof typeof modelPrices;
 export const modelIds = Object.keys(modelPrices) as [ModelId, ...ModelId[]];
+
+/** The exact cost in millionths of a dollar. */
+export const costMicros = (model: ModelId, inputTokens: number, outputTokens: number) =>
+  inputTokens * modelPrices[model].input + outputTokens * modelPrices[model].output;

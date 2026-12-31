@@ -16,6 +16,7 @@ export default defineConfig({
           name: "integration",
           include: ["tests/integration/**/*.test.ts"],
           setupFiles: ["tests/integration/setup.ts"],
+          globalSetup: ["tests/integration/age-runs.ts"],
           testTimeout: 30_000,
           hookTimeout: 60_000,
         },

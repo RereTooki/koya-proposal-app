@@ -22,9 +22,15 @@ try {
     proposals: "select * from public.proposals order by created_at",
     proposal_versions: "select * from public.proposal_versions order by proposal_id, version_number",
     approval_requests: "select * from public.approval_requests order by submitted_at",
+    generation_runs: "select * from public.generation_runs order by created_at, id",
     audit_events: "select * from public.audit_events order by id",
     migrations: "select name, checksum from private.migrations order by name",
   };
+  // A backup is taken before migration 0005 is applied, when this table does not exist yet.
+  if (!(await db.query("select to_regclass('public.generation_runs') as found")).rows[0].found) {
+    delete queries.generation_runs;
+    console.log("generation_runs does not exist yet, so it is not in this backup.");
+  }
   for (const [name, sql] of Object.entries(queries)) data[name] = (await db.query(sql)).rows;
   await db.query("commit");
   const file = `backups/${ref}-${new Date().toISOString().replace(/[:.]/g, "-")}.json`;

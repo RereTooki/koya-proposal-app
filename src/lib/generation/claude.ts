@@ -1,0 +1,71 @@
+import "server-only";
+import Anthropic from "@anthropic-ai/sdk";
+import { classifyError, type CallFailure, type FailureCode } from "./failures";
+import { MAX_OUTPUT_TOKENS } from "./limits";
+import { costMicros, type ModelId } from "./models";
+import { outputSchema, readReply } from "./schema";
+import type { ClaudeText } from "./sections";
+
+export type Usage = { inputTokens: number; outputTokens: number; costMicros: number };
+export type CallResult = { usage?: Usage; requestId?: string } & ({ ok: true; text: ClaudeText } | ({ ok: false } & CallFailure));
+
+export type ClaudeSettings = { apiKey: string; model: ModelId; baseURL?: string };
+
+/**
+ * Only a pretend server on this computer may replace the real one. Any other address in the
+ * environment is ignored, so client details and the key cannot be sent somewhere else.
+ */
+export function claudeAddress(override: string | undefined): string {
+  return override && /^http:\/\/(127\.0\.0\.1|localhost):\d+\/?$/.test(override) ? override : "https://api.anthropic.com";
+}
+
+/** One call. Retries are decided by the caller, which knows how much time is left. */
+export async function callClaude(settings: ClaudeSettings, system: string, user: string, timeLeftMs: number): Promise<CallResult> {
+  // The SDK refuses a fraction of a millisecond.
+  const budgetMs = Math.max(Math.floor(timeLeftMs), 1);
+  let replyStarted = false;
+  // The SDK's own logging could print client text, so it is off whatever the environment says.
+  const client = new Anthropic({ apiKey: settings.apiKey, authToken: null, baseURL: claudeAddress(settings.baseURL), maxRetries: 0, timeout: budgetMs, logLevel: "off" });
+  const stop = new AbortController();
+  const timer = setTimeout(() => stop.abort(), budgetMs);
+  try {
+    // Streaming keeps the connection active while Claude writes. Nothing is used until it ends.
+    const stream = client.messages.stream({
+      model: settings.model,
+      max_tokens: MAX_OUTPUT_TOKENS,
+      system,
+      messages: [{ role: "user", content: user }],
+      output_config: { effort: "medium", format: { type: "json_schema", schema: outputSchema } },
+    }, { signal: stop.signal });
+    stream.on("connect", () => { replyStarted = true; });
+    return readMessage(await stream.finalMessage(), settings.model, stream.request_id ?? undefined);
+  } catch (error) {
+    if (stop.signal.aborted) return { ok: false, code: "timed_out", retry: false, unused: false };
+    return { ok: false, ...classifyError(error, replyStarted) };
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+function readMessage(message: Anthropic.Message, model: ModelId, requestId?: string): CallResult {
+  const { input_tokens, output_tokens, cache_creation_input_tokens, cache_read_input_tokens } = message.usage;
+  // This app never uses the cache, which has other prices. If it appears, the cost is not known.
+  const priced = message.model === model && !cache_creation_input_tokens && !cache_read_input_tokens;
+  const known = {
+    ...(requestId && { requestId }),
+    ...(priced && { usage: { inputTokens: input_tokens, outputTokens: output_tokens, costMicros: costMicros(model, input_tokens, output_tokens) } }),
+  };
+  const failed = (code: FailureCode): CallResult => ({ ok: false, code, retry: false, unused: false, ...known });
+
+  if (message.model !== model) return failed("unexpected_model");
+  switch (message.stop_reason) {
+    case "end_turn": break;
+    case "refusal": return failed("refused");
+    case "max_tokens":
+    case "model_context_window_exceeded": return failed("cut_off");
+    case "schema_enforcement_failed": return failed("wrong_structure");
+    default: return failed("incomplete_reply");
+  }
+  const text = readReply(message.content.flatMap((block) => (block.type === "text" ? block.text : [])).join(""));
+  return text ? { ok: true, text, ...known } : failed("wrong_structure");
+}

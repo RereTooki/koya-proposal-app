@@ -14,6 +14,12 @@ const messages = {
   INVALID_DECISION: "Choose approve or reject.",
   INVALID_INTAKE: "Client name and company name are required.",
   KEY_REUSED: "This form was already submitted with different content. Reload the page and try again.",
+  GENERATION_ACTIVE: "Text is already being generated for this proposal. Wait for it to finish.",
+  DETAILS_NEEDED: "Add the summary of the client's needs and the project scope before generating text.",
+  CONFIRM_REPLACE: "Some of this text was edited by hand. Confirm that you want to replace it.",
+  LIMIT_HOURLY: "You have reached the limit of 10 generations in an hour. Try again later.",
+  LIMIT_DAILY: "The team has reached the limit of 100 generations in 24 hours. Try again later.",
+  LIMIT_SPEND: "The team has reached the daily spending limit for text generation. Try again later.",
   HISTORY_IS_PERMANENT: "Saved history cannot be changed.",
 } as const;
 

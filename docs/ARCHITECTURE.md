@@ -22,11 +22,12 @@ Row-level security controls reading. Nobody writes to tables directly: every cha
 | `proposals` | Owner, status and current version number |
 | `proposal_versions` | Permanent copies of content, each with a hash |
 | `approval_requests` | One request and decision per version |
+| `generation_runs` | One row per request for Claude to write text: status, attempts, tokens and cost |
 | `audit_events` | Permanent history of actions |
 
 `approval_queue` is a view with one row per submission. It takes names and version numbers from the submitted version, and the reader's own access rules apply to it. Approvers use it instead of `proposals`, which holds the owner's latest unsent edits. A submission replaced by a newer edit shows as Superseded, so an approver knows it can no longer be decided.
 
-*Planned:* `generation_runs` (Phase 3), `exports` and `client_links` (Phase 4), `materials` (Phase 5), `deliveries` (Phase 6).
+*Planned:* `exports` and `client_links` (Phase 4), `materials` (Phase 5), `deliveries` (Phase 6).
 
 ## Why an approval cannot be reused
 
@@ -73,6 +74,34 @@ If the reply is lost, saving again with the same key finds the first proposal. I
 - Restore calls `restore_version` (migration `0003`), server only. It locks the proposal, checks the owner and the version number that was on screen, then copies the old content through `save_version`. An audit entry names the source version, in the same transaction.
 - A repeated request finds the version it already made. Content identical to the current version creates nothing.
 - The new version has no approval. A price or timeline stays confirmed only if the current version confirms exactly the same term.
+
+## Generating proposal text
+
+The engine is built and tested against a pretend Claude server. Its screen is step 3.2. Code is in `src/lib/generation/`.
+
+| File | Job |
+|---|---|
+| `generate.ts` | Runs the steps below in order, with at most one retry |
+| `runs.ts` | Calls the database functions of migration `0005` |
+| `prompt.ts`, `schema.ts` | What Claude is told, and what it must return |
+| `claude.ts`, `failures.ts` | The Anthropic SDK, and a safe code and message for each failure |
+| `sections.ts` | Writes Timeline and Pricing from the recorded values |
+| `commitments.ts` | Flags prices, dates, discounts and guarantees that were not recorded |
+| `models.ts`, `limits.ts` | Allowed models with prices, and time limits |
+
+1. The browser sends a request key to `/proposals/[id]/generate`. The server checks the website it came from, the session and the account.
+2. `start_generation` locks the proposal and checks the owner, version, required details, other active runs and limits. It then saves the run. Claude has not been called yet.
+3. `begin_generation_attempt` runs before each Claude call. It stops if the run expired or the proposal was edited.
+4. The server calls Claude and waits, for at most 240 seconds including a retry.
+5. The reply must end normally, come from the expected model, and have exactly five filled-in parts within their lengths.
+6. `complete_generation` saves the version, the run and the audit entries in one transaction. If the proposal changed or the run expired, it discards the text instead.
+
+- **Repeats:** the same key finds the first run. A second key is refused while a run is active.
+- **Interruptions:** nothing depends on the server's memory. A run left open expires after 330 seconds, and is closed the next time the owner looks or tries again.
+- **Untrusted text:** call details are sent as data, separate from the rules, and cannot close their own tag. This lowers the risk but cannot remove it, so the reply is also checked, unsupported commitments block submission, and a person must approve.
+- **Not sent to Claude:** email address, call date, price, timeline and pricing note.
+- **Cost:** a call whose usage is unknown is recorded as unknown, and counts at its maximum towards the daily limit.
+- **Access:** owners read their own runs. Approvers read none. Nobody can write to the table, including the server key: only the functions can.
 
 ## Dashboard search, filters and pages
 

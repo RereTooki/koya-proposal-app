@@ -2,6 +2,12 @@ import { existsSync } from "node:fs";
 
 if (existsSync(".env.local")) process.loadEnvFile(".env.local");
 
+// Set after the file is read, so no test can ever use the real Claude key or reach the real service.
+// Port 9 answers nothing. A test that needs a reply starts its own pretend server.
+process.env.ANTHROPIC_API_KEY = "made-up-key-for-tests";
+process.env.ANTHROPIC_MODEL = "claude-sonnet-5-6";
+process.env.ANTHROPIC_BASE_URL = `http://127.0.0.1:${process.env.CLAUDE_STUB_PORT ?? 9}`;
+
 const required = ["NEXT_PUBLIC_SUPABASE_URL", "NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY", "SUPABASE_SECRET_KEY", "SUPABASE_DB_URL"];
 const missing = required.filter((name) => !process.env[name]);
 // Fail rather than skip, so a run without Supabase can never look like a pass.

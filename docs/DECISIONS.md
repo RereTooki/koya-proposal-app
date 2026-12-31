@@ -37,3 +37,7 @@
 | 33 | A refusal is shown, with no switch to another model (owner's decision, 31 Dec) | One model gives predictable quality and cost | The salesperson must reword and try again |
 | 34 | Generation limits: 10 per user per hour, 100 per day, $5 per day (owner's decision, 31 Dec) | Protects the programme allowance from mistakes and misuse | A busy day could reach a limit |
 | 35 | Claude is called with Anthropic's official SDK, and only priced models are allowed | Maintained error handling. Costs are never recorded with a wrong price | Changing model needs a small code change |
+| 36 | Generation uses a route that waits for Claude, not a background task or server action | Vercel can stop background work, and server actions run one at a time, which would block other actions | The request can stay open for up to 5 minutes. The saved run covers a lost connection |
+| 37 | The generation limits are written in the database function | Two requests at once cannot both pass, and app code cannot skip them | Changing a limit needs a new migration |
+| 38 | A call with unknown cost counts at its maximum towards the $5 limit | Counting it as zero could overspend | After many timeouts, the limit is reached before $5 is really spent |
+| 39 | Only a server on the same computer can stand in for Claude in tests | A wrong setting must not send client details or the key elsewhere | Tests cannot use a pretend server on another computer |

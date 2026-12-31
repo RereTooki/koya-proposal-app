@@ -29,7 +29,8 @@ export async function proxy(request: NextRequest) {
   const { pathname, search } = request.nextUrl;
   // Redirecting a save, or clearing its cookies, would reload the page and lose the form.
   // Every action checks the user itself.
-  const isAction = request.method === "POST" && request.headers.has("next-action");
+  // The generation address also checks the user itself, and answers with a message, not a page.
+  const isAction = (request.method === "POST" && request.headers.has("next-action")) || /^\/proposals\/[^/]+\/generate$/.test(pathname);
   const unavailable = error?.name === "AuthRetryableFetchError";
   if (!data.user && isAction) return NextResponse.next({ request });
   if (!data.user && !unavailable && pathname !== "/login") {

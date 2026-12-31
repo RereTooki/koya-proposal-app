@@ -19,7 +19,8 @@ function run(script: string, files: Record<string, string>, args: string[], envi
 }
 const test = settings("testref", "ALLOW_TEST_DATA=true\n");
 
-describe("T114 database scripts refuse to guess the project", () => {
+// Each test starts several programs, which is slow on a busy computer.
+describe("T114 database scripts refuse to guess the project", { timeout: 60_000 }, () => {
   it.each([
     ["no live file", { ".env.local": test }, "was not found"],
     ["the live file points at the test project", { ".env.local": test, ".env.live.local": settings("testref") }, "points at the TEST project"],

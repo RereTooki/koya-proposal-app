@@ -113,13 +113,19 @@ function describe({ action, details }: HistoryItem): string {
     case "approval.requested": return `${version} submitted for approval`;
     case "approval.approved": return `${version} approved`;
     case "approval.rejected": return `${version} rejected`;
+    case "generation.started": return "Text generation started";
+    case "generation.failed": return "Text generation failed. Nothing was changed";
+    case "generation.expired": return "Text generation was interrupted. Nothing was changed";
+    case "generation.discarded": return "Generated text was discarded, because the proposal was edited first";
+    case "generation.late_result": return "A late generation result was ignored";
     default: return action;
   }
 }
 
 async function History({ id }: { id: string }) {
   // A restore writes the usual "saved" entry and one naming the source. Showing the second is enough.
-  const items = (await getHistory(id)).filter((item) => !(item.action === "version.saved" && item.details.change === "restore"));
+  // A successful generation also writes two, and there the "saved" entry says more.
+  const items = (await getHistory(id)).filter((item) => !(item.action === "version.saved" && item.details.change === "restore") && item.action !== "generation.succeeded");
   return (
     <section aria-labelledby="history" className="rounded-md border border-stone-200 bg-white p-5 sm:p-6">
       <h2 id="history" className="text-lg font-semibold">History</h2>

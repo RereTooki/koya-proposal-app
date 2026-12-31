@@ -1,0 +1,130 @@
+import "server-only";
+import type { SupabaseClient } from "@supabase/supabase-js";
+import type { CurrentUser } from "@/lib/auth";
+import { claudeEnv, ConfigurationError } from "@/lib/env";
+import { AppError } from "@/lib/errors";
+import { readStoredIntake } from "@/lib/intake/stored";
+import { labels, missingItems } from "@/lib/intake/validate";
+import { callClaude, type CallResult, type ClaudeSettings } from "./claude";
+import { checkCommitments } from "./commitments";
+import { failureMessages, messageFor, type FailureCode } from "./failures";
+import { CLAUDE_BUDGET_SECONDS, MAX_OUTPUT_TOKENS } from "./limits";
+import { costMicros, type ModelId } from "./models";
+import { buildUserMessage, systemPrompt } from "./prompt";
+import { beginAttempt, completeRun, failRun, readRun, startRun, type Run, type RunUsage } from "./runs";
+import { buildTerms, writeAppParts, type ClaudeText, type Term } from "./sections";
+
+export type GenerateRequest = { proposalId: string; requestKey: string; expectedVersion: number; replaceEdited: boolean };
+export type GenerateReply =
+  | { ok: true; run: Run; gaps: string[] }
+  /** A run is present when one was made. Without it, nothing was started and Claude was not called. */
+  | { ok: false; code: string; message: string; run?: Run };
+
+/** Tests replace these with a pretend Claude server and shorter times. */
+export type Options = { claude?: ClaudeSettings; budgetMs?: number; retryWaitMs?: number; neededToRetryMs?: number };
+
+const refuse = (code: string, message: string): GenerateReply => ({ ok: false, code, message });
+
+function settings(): ClaudeSettings {
+  const env = claudeEnv();
+  return { apiKey: env.ANTHROPIC_API_KEY, model: env.ANTHROPIC_MODEL, baseURL: process.env.ANTHROPIC_BASE_URL };
+}
+
+/** The most one call can cost. Text never has more tokens than bytes; 2,000 more covers what the API adds. */
+const largestCost = (model: ModelId, user: string) => costMicros(model, Buffer.byteLength(systemPrompt + user) + 2_000, MAX_OUTPUT_TOKENS);
+
+/**
+ * Writes a whole proposal. The run is saved in the database before Claude is called, and the
+ * request waits for the result. Nothing continues in the background after it returns.
+ */
+export async function generateProposal(reader: SupabaseClient, user: CurrentUser, request: GenerateRequest, options: Options = {}): Promise<GenerateReply> {
+  let claude: ClaudeSettings;
+  try {
+    claude = options.claude ?? settings();
+  } catch (error) {
+    if (!(error instanceof ConfigurationError)) throw error;
+    console.error(error.message);
+    return refuse("not_configured", failureMessages.not_configured);
+  }
+
+  const { proposalId, requestKey, expectedVersion, replaceEdited } = request;
+  const base = await reader.from("proposal_versions").select("intake, commercial_terms")
+    .eq("proposal_id", proposalId).eq("version_number", expectedVersion).maybeSingle();
+  if (base.error) return refuse("unavailable", "The service is unavailable, so nothing was started. Try again shortly.");
+  const intake = readStoredIntake(base.data?.intake);
+  const message = buildUserMessage(intake);
+
+  // The database checks the owner, the version, the details, the limits and other active runs.
+  let runId: string;
+  try {
+    const started = await startRun({ userId: user.id, proposalId, requestKey, expectedVersion, replaceEdited, model: claude.model, reserveMicros: largestCost(claude.model, message) });
+    runId = started.run_id;
+    if (started.outcome === "existing") return await reply(reader, runId, intake);
+  } catch (error) {
+    if (!(error instanceof AppError)) throw error;
+    if (error.code !== "UNEXPECTED") {
+      return refuse(error.code, error.code === "VERSION_CONFLICT" ? "A newer version of this proposal was saved, so nothing was generated. Reload the page." : error.message);
+    }
+    console.error("start_generation failed");
+    return refuse("unavailable", "We could not confirm that generation started. Reload the page to see.");
+  }
+
+  const usage: RunUsage = { measuredAttempts: 0, elapsedMs: 0 };
+  try {
+    const result = await callWithOneRetry(runId, claude, message, usage, options);
+    // Null means the run was already closed, because it expired or the proposal was edited.
+    if (result?.ok) await save(runId, result.text, intake, base.data!.commercial_terms as Term[], usage);
+    else if (result) await failRun(runId, result.code, usage);
+    return await reply(reader, runId, intake);
+  } catch {
+    console.error("generation could not be recorded", runId);
+    // Only an unfinished run is changed by this. If the text was in fact saved, that stands.
+    await failRun(runId, "internal_error", usage).catch(() => undefined);
+    return await reply(reader, runId, intake).catch(() => refuse("unavailable", "We could not confirm the result. Reload the page to see it."));
+  }
+}
+
+async function callWithOneRetry(runId: string, claude: ClaudeSettings, message: string, usage: RunUsage, options: Options): Promise<CallResult | null> {
+  const { budgetMs = CLAUDE_BUDGET_SECONDS * 1000, retryWaitMs = 2_000, neededToRetryMs = 60_000 } = options;
+  const startedAt = performance.now();
+  const remaining = () => budgetMs - (performance.now() - startedAt);
+
+  for (let attempt = 1; ; attempt++) {
+    if ((await beginAttempt(runId, usage)) !== "running") return null;
+    const result = await callClaude(claude, systemPrompt, message, remaining());
+    record(usage, result, performance.now() - startedAt);
+    if (result.ok) return result;
+    console.error("claude call failed", JSON.stringify({ run: runId, attempt, code: result.code, request: result.requestId ?? null }));
+
+    const wait = result.waitSeconds === undefined ? retryWaitMs : result.waitSeconds * 1000;
+    if (attempt === 2 || !result.retry || remaining() - wait < neededToRetryMs) return result;
+    await new Promise((resolve) => setTimeout(resolve, wait));
+  }
+}
+
+function record(usage: RunUsage, result: CallResult, elapsedMs: number) {
+  usage.elapsedMs = Math.round(elapsedMs);
+  usage.requestId = result.requestId ?? usage.requestId;
+  // A request that was turned away used nothing. Anything else without figures stays unknown.
+  const used = result.usage ?? (!result.ok && result.unused ? { inputTokens: 0, outputTokens: 0, costMicros: 0 } : null);
+  if (!used) return;
+  usage.measuredAttempts += 1;
+  usage.inputTokens = (usage.inputTokens ?? 0) + used.inputTokens;
+  usage.outputTokens = (usage.outputTokens ?? 0) + used.outputTokens;
+  usage.costMicros = (usage.costMicros ?? 0) + used.costMicros;
+}
+
+async function save(runId: string, text: ClaudeText, intake: ReturnType<typeof readStoredIntake>, terms: Term[], usage: RunUsage) {
+  const sections = { ...text, ...writeAppParts(intake) };
+  await completeRun(runId, sections, buildTerms(intake, terms), checkCommitments(sections, intake), usage);
+}
+
+/** Says what the database holds, never what this request hoped for. */
+async function reply(reader: SupabaseClient, runId: string, intake: ReturnType<typeof readStoredIntake>): Promise<GenerateReply> {
+  const run = await readRun(reader, runId);
+  if (!run) return refuse("unavailable", "We could not confirm the result. Reload the page to see it.");
+  if (run.status === "running" || run.status === "succeeded") {
+    return { ok: true, run, gaps: missingItems(intake, "submit").map((item) => (item === "price" ? labels.price_type : labels[item])) };
+  }
+  return { ok: false, code: run.status, message: run.message ?? messageFor("internal_error" satisfies FailureCode), run };
+}
