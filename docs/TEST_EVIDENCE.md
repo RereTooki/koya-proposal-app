@@ -50,7 +50,7 @@ This is the single master record for every planned test. Expected results were w
 
 | Test case | Expected result | Actual result | Passed? | Notes or fix made |
 |---|---|---|---|---|
-| T20 [P1] [Simulated] Missing or invalid Claude key | Clear failure; key is not shown | Not Run | - | Phase 3 |
+| T20 [P1] [Simulated] Missing or invalid Claude key | Clear failure; key is not shown | Settings check only, 31 Dec: a missing, blank or broken key and an unpriced model were refused by name, without showing the value | Partial | tests/unit/env.test.ts. Generating with a missing or wrong key: steps 3.1 and 3.2 |
 | T21 [P1] [Simulated] Claude rate limit | One retry, then a visible failure | Not Run | - | Phase 3 |
 | T22 [P0] [Simulated] Claude timeout | Run fails; previous version unchanged | Not Run | - | Phase 3 |
 | T23 [P0] [Simulated] Malformed or incomplete response | Run fails; no version created | Not Run | - | Phase 3 |
@@ -63,6 +63,13 @@ This is the single master record for every planned test. Expected results were w
 | T72 [P1] Generation limit exceeded | Refused before Claude is called | Not Run | - | Phase 3 |
 | T85 [P1] Claude's quote is not in the file | Flagged as unsupported | Not Run | - | Phase 5 |
 | T86 [P1] [Live] Token usage and cost recorded | Matches a separate calculation from the API's usage figures | Not Run | - | Phase 3 |
+| T121 [P0] Generation records: read by another salesperson or an approver, or written directly | No rows returned; every write and server-only function denied | Not Run | - | Added in step 3.0 |
+| T122 [P0] [Simulated] Proposal edited while generation is running | The edit stays current; the generated result is discarded and recorded | Not Run | - | Added in step 3.0 |
+| T123 [P0] Price or timeline changed after generation | The Price or Timeline text updates, confirmation is removed and flags are rechecked | Not Run | - | Added in step 3.0 |
+| T124 [P0] Instructions hidden in the call details | Treated as data; no invented commitment escapes a flag; nothing is submitted or approved | Not Run | - | Added in step 3.0 |
+| T125 [P1] Daily spending limit reached | Refused before Claude is called | Not Run | - | Added in step 3.0 |
+| T126 [P0] Generation requested while signed out, by a non-owner or from another website | Refused; no run and no Claude call | Not Run | - | Added in step 3.0 |
+| T127 [P1] Flag dismissed with and without a reason | Without a reason: refused. With one: closed, and the reason is kept with the version | Not Run | - | Added in step 3.0 |
 
 ## Supporting documents
 
@@ -242,3 +249,6 @@ Failures found while testing, including those fixed straight away.
 | 31 Dec | Production database check after T117 | `npm run db:check:live` | 2 accounts, 0 test accounts, 1 approver, 1 proposal, 0 tables without row-level security, migrations 0001 to 0004 applied, public sign-up disabled |
 | 31 Dec | Second production backup | `npm run db:backup:live`, ignored by Git | Parses as JSON: 2 accounts (same as the first backup), 1 proposal, 3 versions, 0 approval requests, 5 audit events, 4 migrations. Restoring it has not been tested |
 | 31 Dec | Live verification after T117 | Live site | 10 of 10 passed. Phase 2.7 closed |
+| 31 Dec | Anthropic SDK 1.25.0 installed on the `phase-3` branch | Node 24.24.0 | 8 packages added; npm reported 0 known vulnerabilities in what ships; lock file consistent. No Claude call was made |
+| 31 Dec | Full checks for step 3.0 | Node 24.24.0, Edge, real Supabase test project | Unit 127 of 127, database 66 of 66, browser 53 of 53, T113 failure test 1 of 1, lint, type check and build passed |
+| 31 Dec | Scan for key-shaped text | Files to be committed, and browser files | Only the two documented placeholders. No Claude setting name in browser files |

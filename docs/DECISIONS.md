@@ -31,3 +31,9 @@
 | 27 | Live database commands check the project reference and ask for it to be typed | The server address is the same for every project, so a wrong file would go unnoticed | One extra step each time |
 | 28 | Server code runs in Dublin (`vercel.json`) | The database is in Ireland; Vercel's default is the United States | Visitors far from Europe reach the server a little later |
 | 29 | Free-plan backup is our own export script | The free plan has none, and the Supabase export tool needs Docker | Restoring is manual and untested |
+| 30 | The app, not Claude, writes the Price and Timeline text (owner's decision, 31 Dec) | A model could change a figure. Code copies it exactly | Less varied wording, and no free-text edits to those sections |
+| 31 | The pricing note is internal and is never sent to Claude or the client (owner's decision, 31 Dec) | Its example text is a private remark about the client | Payment terms cannot be added through the note |
+| 32 | A flag closes by fixing the text or giving a written reason (owner's decision, 31 Dec) | Pattern checks raise false alarms, and an approver must see why one was dismissed | A salesperson can dismiss a real problem, so the approver must read the reasons |
+| 33 | A refusal is shown, with no switch to another model (owner's decision, 31 Dec) | One model gives predictable quality and cost | The salesperson must reword and try again |
+| 34 | Generation limits: 10 per user per hour, 100 per day, $5 per day (owner's decision, 31 Dec) | Protects the programme allowance from mistakes and misuse | A busy day could reach a limit |
+| 35 | Claude is called with Anthropic's official SDK, and only priced models are allowed | Maintained error handling. Costs are never recorded with a wrong price | Changing model needs a small code change |

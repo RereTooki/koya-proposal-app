@@ -94,10 +94,28 @@ Exact commands are given at the end of each phase. Before every push, run `git s
 
 ## Part F: Anthropic key
 
-1. Sign in at <https://platform.claude.com>. This account is separate from claude.ai.
-2. Add a small amount of credit and set a monthly spending limit.
-3. Create an API key named `proposal-app-test`.
-4. Paste it into `.env.local` after `ANTHROPIC_API_KEY=`.
+Use the key from the Koya programme allowance. Do not add a card, buy credit or turn on auto-reload.
+
+1. If Koya gave you a key, use it. If they invited you to an organisation, sign in at <https://platform.claude.com>, select that organisation, open **API keys** and create one named `proposal-app-test`. It is shown once.
+2. Run `notepad .env.local`.
+3. Fill in these two lines, with no quotes or spaces. Save and close.
+
+```
+ANTHROPIC_API_KEY=your-key
+ANTHROPIC_MODEL=claude-sonnet-5-6
+```
+
+4. Check both without showing them. Each command should print `True`:
+
+```powershell
+Select-String -Path .env.local -Pattern '^ANTHROPIC_API_KEY=sk-ant-\S{20,}\s*$' -Quiet
+```
+
+```powershell
+Select-String -Path .env.local -Pattern '^ANTHROPIC_MODEL=claude-sonnet-5-6\s*$' -Quiet
+```
+
+Do not put the key in `.env.live.local`. It goes in Vercel only when Phase 3 is released.
 
 ## Part G: live project and Vercel
 
