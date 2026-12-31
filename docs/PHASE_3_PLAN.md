@@ -17,7 +17,7 @@ Approved by the project owner on 31 December 2026. Work happens on the `phase-3`
 | 3.0 (done 31 Dec) | Plan, Anthropic SDK, settings check | Settings part of T20 | SDK installed, existing tests pass |
 | 3.1 (done 31 Dec) | Generation engine and migration `0005`, tested against a pretend Claude server | T20-T24, T28, T29, T72, T121, T122, T124-T126 | Every failure leaves the previous version unchanged |
 | 3.2 (done 31 Dec) | Generate button, progress, results, gaps and errors | Browser parts of the above; simulated T01, T02 | Clear on desktop and phone |
-| 3.3 | Section editing and regeneration, price and timeline confirmation, commitment checker, flags | T04 (simulated), T25-T27, T123, T127 | Hashes prove other sections are identical; unsupported commitments block submission |
+| 3.3 (done 31 Dec) | Section editing and regeneration, price and timeline confirmation, commitment checker, flags | T04 (simulated), T25-T27, T123, T127 | Hashes prove other sections are identical; unsupported commitments block submission |
 | 3.4 | Usage display, live tests, full rerun of every earlier test | Live T01, T02, T04, T86 | Every Phase 3 test has a real recorded result |
 
 ## How generation works
@@ -69,6 +69,7 @@ Table `generation_runs`: proposal, requester, request key, type and section, bas
 - Hashes of every section are recorded before and after.
 - A section counts as manually edited if its text matches no generated text. Replacing it needs confirmation, checked on the server.
 - Timeline and Pricing are rebuilt from the call details without calling Claude.
+- Built in migrations `0006_section_changes.sql` and `0007_keep_flags.sql`. See ARCHITECTURE.md.
 
 ## Commitment checker
 
@@ -79,6 +80,8 @@ Looks for money, percentages, discounts, dates, durations, delivery promises, wa
 | Matches the recorded price or timeline | Accepted |
 | Appears elsewhere in the call details | Non-blocking note |
 | Appears nowhere | Blocking flag with the section and text |
+
+**What "appears elsewhere" means.** Another call detail must state the same claim, sentence for sentence. A matching word or amount is not enough. Price, timeline and discount statements are never supported this way: they need the recorded value and its confirmation. See ARCHITECTURE.md.
 
 It detects patterns. It does not prove that a statement is true, and the screen says so. A person must still review the text.
 
@@ -91,4 +94,4 @@ It detects patterns. It does not prove that a statement is true, and the screen 
 
 ## Release order
 
-`main` deploys to production, so nothing merges until all tests pass. Then, with the owner: back up production (the script also works before `0005` exists), apply `0005` to production, add the key to Vercel Production, merge, and verify.
+`main` deploys to production, so nothing merges until all tests pass. Then, with the owner: back up production (the script also works before `0005` exists), apply `0005`, `0006` and `0007` to production, add the key to Vercel Production, merge, and verify.

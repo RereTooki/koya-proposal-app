@@ -41,5 +41,15 @@
 | 37 | The generation limits are written in the database function | Two requests at once cannot both pass, and app code cannot skip them | Changing a limit needs a new migration |
 | 38 | A call with unknown cost counts at its maximum towards the $5 limit | Counting it as zero could overspend | After many timeouts, the limit is reached before $5 is really spent |
 | 39 | Only a server on the same computer can stand in for Claude in tests | A wrong setting must not send client details or the key elsewhere | Tests cannot use a pretend server on another computer |
-| 40 | Editing the call details rewrites the Timeline and Pricing text that the app wrote | Otherwise the proposal could state an old price or date | Text a person wrote in those sections is left alone, and is checked by flags only if app-written parts also exist |
+| 40 | Editing the call details rewrites the Timeline and Pricing text that the app wrote | Otherwise the proposal could state an old price or date | Text a person wrote in those sections is left alone. Since step 3.3 it is always checked |
 | 41 | The screen learns progress by reading the saved run every 2 seconds | No extra service, and the same answer after a reload | A few small requests while a run is open |
+| 42 | The database merges a regenerated or edited section into the saved version | A mistake in the app cannot alter another section | More logic in SQL |
+| 43 | A regenerated section is written from the call details only. Claude does not see the other sections | Typed text could hold a price or private note that must not be sent | The new section may repeat or differ slightly from the others, so a person must read it |
+| 44 | Timeline and Pricing have no text box | Their words always match the recorded values | Changing them means editing the call details |
+| 45 | (Replaced by 49) A flag on written words stayed blocking even if the claim was later added to the call notes | Otherwise anyone could silence it by typing it elsewhere | It did not match the approved rule. See F31 |
+| 46 | A change of the recorded price or timeline reopens every dismissed flag that still applies | The reason was given for the old terms | Some reasons must be written again |
+| 47 | A dismissal reason needs at least 10 characters | One letter is not a reason an approver can use | The length does not prove that the reason is good |
+| 48 | The database keeps flags on unchanged words itself (migration `0007`) | See F27. The app must not be the only guard | A flag from an older checker stays until its words change or it is dismissed |
+| 49 | Another call detail turns a flag into a note only if it states the same claim | The approved rule, without letting one shared word count as proof | A true claim worded differently stays blocking until someone rewords it or gives a reason |
+| 50 | Price, timeline and discount statements are never supported by notes | They have their own exact confirmation | A client fact that mentions a cost or a payment also needs a reason |
+| 51 | Each sentence with a finding has its own flag | A reason is about one sentence | More entries to settle when a promise is repeated in different words |

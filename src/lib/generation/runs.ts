@@ -6,9 +6,10 @@ import type { Usage } from "./claude";
 import { messageFor } from "./failures";
 import type { Flag } from "./commitments";
 import type { Sections, Term } from "./sections";
+import type { WrittenSection } from "./visible";
 
 export type RunStatus = "running" | "succeeded" | "failed" | "expired" | "discarded";
-export type Run = { id: string; status: RunStatus; baseVersion: number; resultVersion: number | null; startedAt: string; expiresAt: string; message: string | null };
+export type Run = { id: string; status: RunStatus; section: WrittenSection | null; baseVersion: number; resultVersion: number | null; startedAt: string; expiresAt: string; message: string | null };
 
 /** What the calls so far used. Cost is null while no call has reported it. */
 export type RunUsage = Partial<Usage> & { measuredAttempts: number; elapsedMs: number; requestId?: string };
@@ -28,10 +29,10 @@ async function call<T>(name: string, args: Record<string, unknown>, repeat = tru
   throw toAppError(error);
 }
 
-export async function startRun(input: { userId: string; proposalId: string; requestKey: string; expectedVersion: number; replaceEdited: boolean; model: string; reserveMicros: number }) {
+export async function startRun(input: { userId: string; proposalId: string; requestKey: string; expectedVersion: number; replaceEdited: boolean; section: WrittenSection | null; model: string; reserveMicros: number }) {
   const [row] = await call<{ run_id: string; outcome: "started" | "existing" }[]>("start_generation", {
     p_actor_id: input.userId, p_proposal_id: input.proposalId, p_request_key: input.requestKey, p_expected_version: input.expectedVersion,
-    p_model: input.model, p_reserve_micros: input.reserveMicros, p_replace_edited: input.replaceEdited,
+    p_model: input.model, p_reserve_micros: input.reserveMicros, p_replace_edited: input.replaceEdited, p_target_section: input.section,
     // Not repeated: after a lost reply, "existing" could no longer be told apart from another request's run.
   }, false);
   return row!;
@@ -41,7 +42,7 @@ export async function startRun(input: { userId: string; proposalId: string; requ
 export const beginAttempt = (runId: string, usage: RunUsage) =>
   call<RunStatus>("begin_generation_attempt", { p_run_id: runId, p_usage: toRow(usage) }, false);
 
-export async function completeRun(runId: string, sections: Sections, terms: Term[], flags: Flag[], usage: RunUsage) {
+export async function completeRun(runId: string, sections: Partial<Sections>, terms: Term[], flags: Flag[], usage: RunUsage) {
   const [row] = await call<{ outcome: RunStatus; version_number: number | null }[]>("complete_generation", {
     p_run_id: runId, p_sections: sections, p_terms: terms, p_flags: flags, p_usage: toRow(usage),
   });
@@ -53,11 +54,11 @@ export const failRun = (runId: string, code: string, usage: RunUsage) =>
 
 const expiredMessage = "Text generation was interrupted, so nothing was changed. Try again.";
 
-type Row = { id: string; status: RunStatus; base_version: number; created_at: string; expires_at: string; error_code: string | null; result: { version_number: number } | null };
-const columns = "id, status, base_version, created_at, expires_at, error_code, result:proposal_versions(version_number)";
+type Row = { id: string; status: RunStatus; target_section: WrittenSection | null; base_version: number; created_at: string; expires_at: string; error_code: string | null; result: { version_number: number } | null };
+const columns = "id, status, target_section, base_version, created_at, expires_at, error_code, result:proposal_versions(version_number)";
 
 const toRun = (row: Row): Run => ({
-  id: row.id, status: row.status, baseVersion: row.base_version, resultVersion: row.result?.version_number ?? null,
+  id: row.id, status: row.status, section: row.target_section, baseVersion: row.base_version, resultVersion: row.result?.version_number ?? null,
   startedAt: row.created_at, expiresAt: row.expires_at,
   message: row.status === "expired" ? expiredMessage : row.status === "failed" || row.status === "discarded" ? messageFor(row.error_code) : null,
 });

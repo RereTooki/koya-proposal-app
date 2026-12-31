@@ -7,7 +7,8 @@ import { draftKey, readDraft, removeDraft, writeDraft } from "@/lib/intake/draft
 import { blankValues, choiceLabel, describeChoice, hasChanges, mergeLatest, visibleValues, type Conflicts, type Values } from "@/lib/intake/form-values";
 import { currencies, formatMoney, parseMoney, type Currency } from "@/lib/intake/money";
 import { cleanText, labels, limits, validateIntake, type FieldMessages, type IntakeField } from "@/lib/intake/validate";
-import { createProposal, saveProposal, type SaveFailure, type SaveResult } from "./actions";
+import type { SaveFailure, SaveResult } from "./action-helpers";
+import { createProposal, saveProposal } from "./actions";
 import { useLeaveWarning } from "./unsaved-changes";
 
 type Props = {

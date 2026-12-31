@@ -4,12 +4,16 @@ import { notFound } from "next/navigation";
 import { requireUser, type CurrentUser } from "@/lib/auth";
 import { formatDateTime, statusNames } from "@/lib/format";
 import { readLatestRun } from "@/lib/generation/runs";
+import { isWritten, partName, partsOf, sectionTitle } from "@/lib/generation/visible";
 import { labels, missingItems } from "@/lib/intake/validate";
 import { createUserClient } from "@/lib/supabase/server";
 import { describeChange } from "@/lib/versions";
 import { IntakeDetails } from "../intake-details";
 import { ProposalText } from "../proposal-text";
-import { GeneratePanel } from "./generate-panel";
+import { TermsCard } from "../terms-card";
+import { GeneratePanel, GenerationProvider } from "./generate-panel";
+import { ConfirmTerm, DismissFlag } from "./review-tools";
+import { AppSectionTools, WrittenSectionTools } from "./section-tools";
 import { getHistory, getOwnProposal, getSubmissions, getSubmittedContent, readProposalId, type HistoryItem } from "./data";
 
 export const metadata: Metadata = { title: "Proposal" };
@@ -36,7 +40,11 @@ async function OwnerView({ user, proposal, saved, restoredFrom }: OwnerProps) {
   const required = (["client_name", "company_name"] as const).filter((name) => !intake[name]);
   const needed = [...required, ...missingItems(intake, "generate")].map((name) => labels[name as "client_name"]);
   const missing = missingItems(intake, "submit").map((item) => (item === "price" ? labels.price_type : labels[item]));
+  const ids = { userId: user.id, proposalId: id };
   return (
+    // A new key after every change, so the controls start from what the server now holds.
+    <GenerationProvider key={`${current_version}-${latest?.id}-${latest?.status}`} {...ids} version={current_version} latest={latest}
+      underReview={status === "pending_approval" || status === "approved"}>
     <div className="space-y-6">
       {saved && (
         <p role="status" className="rounded-md border border-teal-300 bg-teal-50 px-4 py-3 font-medium text-teal-950">
@@ -50,28 +58,34 @@ async function OwnerView({ user, proposal, saved, restoredFrom }: OwnerProps) {
         </div>
       </Heading>
       {canGenerate && (
-        // A new key after every change, so the panel starts from what the server now holds.
-        <GeneratePanel key={`${current_version}-${latest?.id}-${latest?.status}`} userId={user.id} proposalId={id} version={current_version} latest={latest}
-          missing={needed} hasText={proposal.hasText} underReview={status === "pending_approval" || status === "approved"} />
+        <GeneratePanel missing={needed} hasText={proposal.hasText} unknown={latest === undefined} />
       )}
       {proposal.hasText && proposal.detailsChanged && (
         <p className="rounded-md border border-amber-300 bg-amber-50 px-4 py-3 text-amber-950">
           The call details were edited after this text was written. Timeline and Pricing follow the new details. Check the other sections, or generate again.
         </p>
       )}
-      {proposal.hasText && <ProposalText sections={proposal.sections} flags={proposal.flags} />}
+      {proposal.hasText && <TermsCard terms={proposal.terms} tools={canGenerate ? (term, name) => <ConfirmTerm {...ids} term={term} name={name} /> : undefined} />}
+      {proposal.hasText && (
+        <ProposalText sections={proposal.sections} flags={proposal.flags}
+          flagTools={canGenerate ? (flag) => <DismissFlag {...ids} flagId={flag.id} text={flag.text} /> : undefined}
+          sectionTools={canGenerate ? (section, text) => (isWritten(section)
+            ? <WrittenSectionTools {...ids} section={section} texts={Object.fromEntries(partsOf(section).map((part) => [part, proposal.sections[part] ?? ""]))}>{text}</WrittenSectionTools>
+            : <AppSectionTools {...ids} section={section}>{text}</AppSectionTools>) : undefined} />
+      )}
       {(status === "draft" || status === "needs_clarification") && (
         <section aria-label="Needed before submission" className="rounded-md border border-amber-300 bg-amber-50 px-4 py-3 text-amber-950">
           <h2 className="font-medium">{missing.length > 0 ? "Needed before submission" : "All call details are recorded"}</h2>
           {missing.length > 0 && <ul className="mt-1 list-disc pl-5">{missing.map((name) => <li key={name}>{name}</li>)}</ul>}
           <p className="mt-1 text-sm">
-            {proposal.hasText ? "Every price, timeline and other commitment must also be confirmed." : "The proposal text has not been written yet. It is also needed before submission."}
+            {proposal.hasText ? "The price and timeline must also be confirmed, and every blocking statement corrected or dismissed with a reason." : "The proposal text has not been written yet. It is also needed before submission."}
           </p>
         </section>
       )}
       <IntakeDetails intake={intake} />
       <History id={id} />
     </div>
+    </GenerationProvider>
   );
 }
 
@@ -79,7 +93,7 @@ async function ApproverView({ id, version }: { id: string; version: number }) {
   const submissions = await getSubmissions(id);
   const shown = submissions.find((item) => item.version_number === version) ?? submissions[0];
   if (!shown) notFound();
-  const { intake, sections, flags, hasText } = await getSubmittedContent(shown.version_id);
+  const { intake, sections, flags, terms, hasText } = await getSubmittedContent(shown.version_id);
   return (
     <div className="space-y-6">
       <Heading company={intake.company_name} client={intake.client_name} status={shown.status} version={shown.version_number} date={`Submitted ${formatDateTime(shown.submitted_at)}`}>
@@ -100,6 +114,7 @@ async function ApproverView({ id, version }: { id: string; version: number }) {
           ))}
         </nav>
       )}
+      {hasText && <TermsCard terms={terms} />}
       {hasText && <ProposalText sections={sections} flags={flags} />}
       <IntakeDetails intake={intake} />
       <History id={id} />
@@ -136,7 +151,13 @@ function describe({ action, details }: HistoryItem): string {
     case "approval.requested": return `${version} submitted for approval`;
     case "approval.approved": return `${version} approved`;
     case "approval.rejected": return `${version} rejected`;
-    case "generation.started": return "Text generation started";
+    case "sections.edited": return `${version} saved: ${(details.sections as string[]).map(partName).join(", ")} edited`;
+    case "section.rebuilt": return `${version} saved: ${sectionTitle(String(details.section))} rebuilt from the call details`;
+    case "term.confirmed": return `${version} saved: ${details.term} confirmed`;
+    case "term.withdrawn": return `${version} saved: ${details.term} confirmation withdrawn`;
+    case "flag.dismissed": return `${version} saved: “${details.text}” in ${partName(String(details.section))} dismissed with a reason`;
+    case "generation.succeeded": return `Version ${Number(details.base_version) + 1} saved: ${sectionTitle(String(details.section))} regenerated`;
+    case "generation.started": return details.section ? `Regenerating ${sectionTitle(String(details.section))} started` : "Text generation started";
     case "generation.failed": return "Text generation failed. Nothing was changed";
     case "generation.expired": return "Text generation was interrupted. Nothing was changed";
     case "generation.discarded": return "Generated text was discarded, because the proposal was edited first";
@@ -146,9 +167,13 @@ function describe({ action, details }: HistoryItem): string {
 }
 
 async function History({ id }: { id: string }) {
-  // A restore writes the usual "saved" entry and one naming the source. Showing the second is enough.
-  // A successful generation also writes two, and there the "saved" entry says more.
-  const items = (await getHistory(id)).filter((item) => !(item.action === "version.saved" && item.details.change === "restore") && item.action !== "generation.succeeded");
+  // Most changes write the usual "saved" entry and one that says more. Showing the second is enough.
+  // After a whole generation, the "saved" entry says more.
+  const all = (await getHistory(id)).filter((item) => item.action !== "generation.succeeded" || item.details.section);
+  const explained = new Set(all.flatMap(({ action, details }) =>
+    action === "generation.succeeded" ? [Number(details.base_version) + 1]
+      : ["version.restored", "sections.edited", "section.rebuilt", "term.confirmed", "term.withdrawn", "flag.dismissed"].includes(action) ? [Number(details.version)] : []));
+  const items = all.filter((item) => item.action !== "version.saved" || !explained.has(Number(item.details.version)));
   return (
     <section aria-labelledby="history" className="rounded-md border border-stone-200 bg-white p-5 sm:p-6">
       <h2 id="history" className="text-lg font-semibold">History</h2>
@@ -156,6 +181,7 @@ async function History({ id }: { id: string }) {
         {items.map((item) => (
           <li key={item.id} className="py-2.5">
             <p>{describe(item)}</p>
+            {typeof item.details.reason === "string" && item.action === "flag.dismissed" && <p className="mt-0.5 whitespace-pre-wrap wrap-anywhere text-stone-700">“{item.details.reason}”</p>}
             {typeof item.details.comment === "string" && <p className="mt-0.5 whitespace-pre-wrap wrap-anywhere text-stone-700">“{item.details.comment}”</p>}
             <p className="text-sm text-stone-600">{item.actor}, {formatDateTime(item.created_at)}</p>
           </li>

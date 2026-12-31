@@ -20,6 +20,13 @@ const messages = {
   LIMIT_HOURLY: "You have reached the limit of 10 generations in an hour. Try again later.",
   LIMIT_DAILY: "The team has reached the limit of 100 generations in 24 hours. Try again later.",
   LIMIT_SPEND: "The team has reached the daily spending limit for text generation. Try again later.",
+  TEXT_NEEDED: "Generate the proposal text first.",
+  INVALID_SECTIONS: "The text could not be accepted.",
+  NO_CHANGES: "This is already saved, so there is nothing to change.",
+  TERM_CHANGED: "The recorded value has changed or is missing, so it was not confirmed. Reload the page and check it.",
+  REASON_REQUIRED: "Write a reason of at least 10 characters.",
+  FLAG_NOT_OPEN: "This statement is no longer waiting for a decision. Reload the page.",
+  INVALID_FLAGS: "The checks on this text could not be saved.",
   HISTORY_IS_PERMANENT: "Saved history cannot be changed.",
 } as const;
 

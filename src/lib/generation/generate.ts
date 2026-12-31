@@ -6,15 +6,20 @@ import { AppError } from "@/lib/errors";
 import { readStoredIntake } from "@/lib/intake/stored";
 import { labels, missingItems } from "@/lib/intake/validate";
 import { callClaude, type CallResult, type ClaudeSettings } from "./claude";
-import { checkCommitments } from "./commitments";
+import { checkCommitments, type Flag } from "./commitments";
 import { failureMessages, messageFor, type FailureCode } from "./failures";
 import { CLAUDE_BUDGET_SECONDS, MAX_OUTPUT_TOKENS } from "./limits";
 import { costMicros, type ModelId } from "./models";
-import { buildUserMessage, systemPrompt } from "./prompt";
+import { buildSystemPrompt, buildUserMessage } from "./prompt";
+import { recheckFlags } from "./recheck";
 import { beginAttempt, completeRun, failRun, readRun, startRun, type Run, type RunUsage } from "./runs";
-import { buildTerms, writeAppParts, type ClaudeText, type Term } from "./sections";
+import { buildTerms, claudeParts, writeAppParts, type ClaudePart, type ClaudeText, type Sections, type Term } from "./sections";
+import { partsOf, type WrittenSection } from "./visible";
 
-export type GenerateRequest = { proposalId: string; requestKey: string; expectedVersion: number; replaceEdited: boolean };
+export type GenerateRequest = { proposalId: string; requestKey: string; expectedVersion: number; replaceEdited: boolean;
+  /** One section to write again. Null for the whole proposal. */
+  section?: WrittenSection | null;
+};
 export type GenerateReply =
   | { ok: true; run: Run; gaps: string[] }
   /** A run is present when one was made. Without it, nothing was started and Claude was not called. */
@@ -30,11 +35,13 @@ function settings(): ClaudeSettings {
   return { apiKey: env.ANTHROPIC_API_KEY, model: env.ANTHROPIC_MODEL, baseURL: process.env.ANTHROPIC_BASE_URL };
 }
 
+type Prompt = { system: string; user: string; parts: readonly ClaudePart[] };
+
 /** The most one call can cost. Text never has more tokens than bytes; 2,000 more covers what the API adds. */
-const largestCost = (model: ModelId, user: string) => costMicros(model, Buffer.byteLength(systemPrompt + user) + 2_000, MAX_OUTPUT_TOKENS);
+const largestCost = (model: ModelId, prompt: Prompt) => costMicros(model, Buffer.byteLength(prompt.system + prompt.user) + 2_000, MAX_OUTPUT_TOKENS);
 
 /**
- * Writes a whole proposal. The run is saved in the database before Claude is called, and the
+ * Writes a whole proposal, or one section of it. The run is saved in the database before Claude is called, and the
  * request waits for the result. Nothing continues in the background after it returns.
  */
 export async function generateProposal(reader: SupabaseClient, user: CurrentUser, request: GenerateRequest, options: Options = {}): Promise<GenerateReply> {
@@ -47,17 +54,18 @@ export async function generateProposal(reader: SupabaseClient, user: CurrentUser
     return refuse("not_configured", failureMessages.not_configured);
   }
 
-  const { proposalId, requestKey, expectedVersion, replaceEdited } = request;
-  const base = await reader.from("proposal_versions").select("intake, commercial_terms")
+  const { proposalId, requestKey, expectedVersion, replaceEdited, section = null } = request;
+  const base = await reader.from("proposal_versions").select("intake, sections, commercial_terms, flags")
     .eq("proposal_id", proposalId).eq("version_number", expectedVersion).maybeSingle();
   if (base.error) return refuse("unavailable", "The service is unavailable, so nothing was started. Try again shortly.");
   const intake = readStoredIntake(base.data?.intake);
-  const message = buildUserMessage(intake);
+  const parts = section ? partsOf(section) : claudeParts;
+  const prompt: Prompt = { system: buildSystemPrompt(parts), user: buildUserMessage(intake, parts), parts };
 
   // The database checks the owner, the version, the details, the limits and other active runs.
   let runId: string;
   try {
-    const started = await startRun({ userId: user.id, proposalId, requestKey, expectedVersion, replaceEdited, model: claude.model, reserveMicros: largestCost(claude.model, message) });
+    const started = await startRun({ userId: user.id, proposalId, requestKey, expectedVersion, replaceEdited, section, model: claude.model, reserveMicros: largestCost(claude.model, prompt) });
     runId = started.run_id;
     if (started.outcome === "existing") return await reply(reader, runId, intake);
   } catch (error) {
@@ -71,9 +79,9 @@ export async function generateProposal(reader: SupabaseClient, user: CurrentUser
 
   const usage: RunUsage = { measuredAttempts: 0, elapsedMs: 0 };
   try {
-    const result = await callWithOneRetry(runId, claude, message, usage, options);
+    const result = await callWithOneRetry(runId, claude, prompt, usage, options);
     // Null means the run was already closed, because it expired or the proposal was edited.
-    if (result?.ok) await save(runId, result.text, intake, base.data!.commercial_terms as Term[], usage);
+    if (result?.ok) await save(runId, result.text, section, intake, base.data as Base, usage);
     else if (result) await failRun(runId, result.code, usage);
     return await reply(reader, runId, intake);
   } catch {
@@ -84,14 +92,14 @@ export async function generateProposal(reader: SupabaseClient, user: CurrentUser
   }
 }
 
-async function callWithOneRetry(runId: string, claude: ClaudeSettings, message: string, usage: RunUsage, options: Options): Promise<CallResult | null> {
+async function callWithOneRetry(runId: string, claude: ClaudeSettings, prompt: Prompt, usage: RunUsage, options: Options): Promise<CallResult | null> {
   const { budgetMs = CLAUDE_BUDGET_SECONDS * 1000, retryWaitMs = 2_000, neededToRetryMs = 60_000 } = options;
   const startedAt = performance.now();
   const remaining = () => budgetMs - (performance.now() - startedAt);
 
   for (let attempt = 1; ; attempt++) {
     if ((await beginAttempt(runId, usage)) !== "running") return null;
-    const result = await callClaude(claude, systemPrompt, message, remaining());
+    const result = await callClaude(claude, prompt.system, prompt.user, prompt.parts, remaining());
     record(usage, result, performance.now() - startedAt);
     if (result.ok) return result;
     console.error("claude call failed", JSON.stringify({ run: runId, attempt, code: result.code, request: result.requestId ?? null }));
@@ -114,9 +122,17 @@ function record(usage: RunUsage, result: CallResult, elapsedMs: number) {
   usage.costMicros = (usage.costMicros ?? 0) + used.costMicros;
 }
 
-async function save(runId: string, text: ClaudeText, intake: ReturnType<typeof readStoredIntake>, terms: Term[], usage: RunUsage) {
-  const sections = { ...text, ...writeAppParts(intake) };
-  await completeRun(runId, sections, buildTerms(intake, terms), checkCommitments(sections, intake), usage);
+type Base = { sections: Record<string, string>; commercial_terms: Term[]; flags: Flag[] };
+
+async function save(runId: string, text: Partial<ClaudeText>, section: WrittenSection | null, intake: ReturnType<typeof readStoredIntake>, base: Base, usage: RunUsage) {
+  if (section) {
+    // Only the new words are sent. The database adds them to the saved version, and keeps its terms.
+    const flags = recheckFlags({ ...base, intake }, { sections: { ...base.sections, ...text }, intake });
+    await completeRun(runId, text, base.commercial_terms, flags, usage);
+    return;
+  }
+  const sections = { ...text, ...writeAppParts(intake) } as Sections;
+  await completeRun(runId, sections, buildTerms(intake, base.commercial_terms), checkCommitments(sections, intake), usage);
 }
 
 /** Says what the database holds, never what this request hoped for. */

@@ -2,6 +2,7 @@ import { z } from "zod";
 import { getCurrentUser, type CurrentUser } from "@/lib/auth";
 import { generateProposal } from "@/lib/generation/generate";
 import { readLatestRun } from "@/lib/generation/runs";
+import { writtenSections } from "@/lib/generation/visible";
 import { isSameSite } from "@/lib/same-site";
 import { createUserClient } from "@/lib/supabase/server";
 
@@ -16,6 +17,8 @@ const bodySchema = z.strictObject({
   requestKey: z.uuid(),
   expectedVersion: z.number().int().positive().max(1_000_000),
   replaceEdited: z.boolean().default(false),
+  /** One section to write again. Left out for the whole proposal. */
+  section: z.enum(writtenSections).nullable().default(null),
 });
 
 const answer = (status: number, body: object) => Response.json(body, { status, headers: { "Cache-Control": "no-store" } });
@@ -36,7 +39,7 @@ async function identify({ params }: Props): Promise<{ user: CurrentUser; id: str
 const notFound = () => refuse(404, "NOT_FOUND", "This proposal does not exist, or you do not have access to it.");
 
 const statusFor: Record<string, number> = {
-  NOT_FOUND: 404, NOT_ALLOWED: 403, DETAILS_NEEDED: 422, LIMIT_HOURLY: 429, LIMIT_DAILY: 429, LIMIT_SPEND: 429, not_configured: 503, unavailable: 503, failed: 502, expired: 504,
+  NOT_FOUND: 404, NOT_ALLOWED: 403, DETAILS_NEEDED: 422, TEXT_NEEDED: 422, LIMIT_HOURLY: 429, LIMIT_DAILY: 429, LIMIT_SPEND: 429, not_configured: 503, unavailable: 503, failed: 502, expired: 504,
 };
 
 /** Generates the proposal text and waits for it. Closing the browser does not lose the result: GET finds it. */

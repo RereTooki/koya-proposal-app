@@ -25,6 +25,12 @@ const draftSchema: z.ZodType<Draft> = z.object({
   conflicts: z.record(z.string(), z.record(z.string(), z.string())), submissionKey: z.uuid(), savedAt: z.number(),
 });
 
+/** Unsaved words in one section of the proposal text. Only one section is open at a time. */
+export type SectionDraft = { section: string; texts: Record<string, string>; base: Record<string, string>; version: number; savedAt: number };
+const words = z.record(z.string(), z.string());
+const sectionDraftSchema: z.ZodType<SectionDraft> = z.object({ section: z.string(), texts: words, base: words, version: z.number().int().positive(), savedAt: z.number() });
+export const sectionDraftKey = (userId: string, proposalId: string) => `${PREFIX}${userId}:${proposalId}:text`;
+
 export const draftKey = (userId: string, proposalId: string | null) => `${PREFIX}${userId}:${proposalId ?? "new"}`;
 
 /** Browsers can refuse storage, for example when it is full. The form must still work. */
@@ -36,14 +42,18 @@ function attempt<T>(work: () => T): T | null {
   }
 }
 
-const isFresh = (draft: Draft, now: number) => now - draft.savedAt < MAX_AGE_MS;
+const isFresh = (draft: { savedAt: number }, now: number) => now - draft.savedAt < MAX_AGE_MS;
 const parse = (text: string | null) => attempt(() => draftSchema.parse(JSON.parse(text ?? "")));
 
 export function readDraft(key: string, now = Date.now()): Draft | null {
   const draft = parse(attempt(() => sessionStorage.getItem(key)));
   return draft && isFresh(draft, now) ? draft : null;
 }
-export const writeDraft = (key: string, draft: Draft) => attempt(() => sessionStorage.setItem(key, JSON.stringify(draft)));
+export function readSectionDraft(key: string, now = Date.now()): SectionDraft | null {
+  const draft = attempt(() => sectionDraftSchema.parse(JSON.parse(sessionStorage.getItem(key) ?? "")));
+  return draft && isFresh(draft, now) ? draft : null;
+}
+export const writeDraft = (key: string, draft: Draft | SectionDraft) => attempt(() => sessionStorage.setItem(key, JSON.stringify(draft)));
 export const removeDraft = (key: string) => attempt(() => sessionStorage.removeItem(key));
 
 const draftKeys = () => attempt(() => Object.keys(sessionStorage).filter((key) => key.startsWith(PREFIX))) ?? [];
@@ -52,7 +62,7 @@ export const clearDrafts = () => draftKeys().forEach(removeDraft);
 
 /** Removes text that is too old, unreadable, or left by a different account. */
 export function removeStaleDrafts(userId: string, now = Date.now()) {
-  for (const key of draftKeys()) if (!key.startsWith(`${PREFIX}${userId}:`) || !readDraft(key, now)) removeDraft(key);
+  for (const key of draftKeys()) if (!key.startsWith(`${PREFIX}${userId}:`) || !(readDraft(key, now) ?? readSectionDraft(key, now))) removeDraft(key);
 }
 
 /** Signing out clears every open tab, not only the one where the button was pressed. */

@@ -2,7 +2,8 @@
 
 import { useRouter } from "next/navigation";
 import { useRef, useState, useTransition } from "react";
-import { restoreVersion, type SaveFailure, type SaveResult } from "../../../actions";
+import type { SaveFailure, SaveResult } from "../../../action-helpers";
+import { restoreVersion } from "../../../actions";
 
 type Props = { userId: string; proposalId: string; sourceVersion: number; currentVersion: number; underReview: boolean };
 

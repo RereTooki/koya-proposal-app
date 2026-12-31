@@ -53,8 +53,8 @@ test("T01 (simulated) generates from complete details and shows all six sections
   for (const title of sectionTitles) await expect(textOf(page, title).getByRole("heading", { level: 3 })).toHaveText(title);
   await expect(textOf(page, "Proposed Solution").getByRole("heading", { level: 4 })).toHaveText(["Project scope", "Recommended approach"]);
   await expect(textOf(page, "Deliverables").getByRole("listitem")).toHaveText(["An order tracking portal", "A user guide"]);
-  await expect(textOf(page, "Timeline").locator("p")).toHaveText("Proposed timeline: 8 weeks");
-  await expect(textOf(page, "Pricing").locator("p")).toHaveText("Proposed price: ₦5,000,000 (NGN)");
+  await expect(textOf(page, "Timeline").locator("p").first()).toHaveText("Proposed timeline: 8 weeks");
+  await expect(textOf(page, "Pricing").locator("p").first()).toHaveText("Proposed price: ₦5,000,000 (NGN)");
   await expect(textOf(page, "Proposal text")).toHaveCount(1);
   expect(await textOf(page, "Proposal text").innerText()).not.toContain("INTERNAL-NOTE");
   await expect(page.getByRole("button", { name: "Generate again" })).toBeEnabled();
@@ -73,8 +73,8 @@ test("T02 (simulated) keeps an unknown price and timeline unknown", async ({ pag
   for (const name of ["Client email", "Proposed timeline", "Price"]) await expect(gaps.getByRole("listitem").filter({ hasText: name })).toBeVisible();
   await generateButton(page).click();
   await expect(done(page)).toBeVisible({ timeout: 20_000 });
-  await expect(textOf(page, "Timeline").locator("p")).toHaveText("To be confirmed.");
-  await expect(textOf(page, "Pricing").locator("p")).toHaveText("To be confirmed.");
+  await expect(textOf(page, "Timeline").locator("p").first()).toHaveText("To be confirmed.");
+  await expect(textOf(page, "Pricing").locator("p").first()).toHaveText("To be confirmed.");
   await expect(gaps.getByRole("listitem").filter({ hasText: "Price" })).toBeVisible();
   const { data } = await admin.from("proposal_versions").select("id, commercial_terms").eq("proposal_id", made.id).eq("version_number", 2).single();
   expect(data!.commercial_terms).toEqual([]);
@@ -123,7 +123,8 @@ test("T20 wrong Claude settings: a clear message, and nothing is started", async
 });
 
 test("T28 repeated clicks and a second tab make one run and one call", async ({ page, context, owner }) => {
-  const made = await draft(owner, "slower");
+  test.slow();
+  const made = await draft(owner, "slowest");
   const second = await context.newPage();
   await page.goto(`/proposals/${made.id}`);
   await second.goto(`/proposals/${made.id}`);
@@ -283,8 +284,8 @@ test("editing the call details updates Timeline and Pricing and warns about the 
   await page.getByLabel("Amount").fill("6,500,000");
   await page.getByLabel("Proposed timeline").fill("10 weeks");
   await page.getByRole("button", { name: "Save new version" }).click();
-  await expect(textOf(page, "Pricing").locator("p")).toHaveText("Proposed price: ₦6,500,000 (NGN)");
-  await expect(textOf(page, "Timeline").locator("p")).toHaveText("Proposed timeline: 10 weeks");
+  await expect(textOf(page, "Pricing").locator("p").first()).toHaveText("Proposed price: ₦6,500,000 (NGN)");
+  await expect(textOf(page, "Timeline").locator("p").first()).toHaveText("Proposed timeline: 10 weeks");
   await expect(textOf(page, "Introduction")).toContainText("Thank you for talking with us.");
   await expect(page.getByText("The call details were edited after this text was written.")).toBeVisible();
   await expect(done(page, 3)).toHaveCount(0);

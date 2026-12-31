@@ -2,19 +2,15 @@
 
 import { isDeepStrictEqual } from "node:util";
 import { z } from "zod";
-import { getCurrentUser, type CurrentUser } from "@/lib/auth";
+import type { CurrentUser } from "@/lib/auth";
 import { toAppError } from "@/lib/errors";
-import { toFormValues, type Values } from "@/lib/intake/form-values";
+import { toFormValues } from "@/lib/intake/form-values";
 import { readStoredIntake } from "@/lib/intake/stored";
 import { afterDetailsEdit } from "@/lib/generation/after-edit";
-import { validateIntake, type FieldMessages, type Intake } from "@/lib/intake/validate";
+import { validateIntake, type Intake } from "@/lib/intake/validate";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { createUserClient } from "@/lib/supabase/server";
-
-/** The version that was saved while this one was being edited. */
-export type Conflict = { version: number; savedBy: string; savedAt: string; values: Values };
-export type SaveFailure = { ok: false; message: string; errors?: FieldMessages; needsSignIn?: boolean; conflict?: Conflict };
-export type SaveResult = { ok: true; href: string } | SaveFailure;
+import { databaseFailure, failure, signedInUser, timeLimit, type SaveFailure, type SaveResult } from "./action-helpers";
 
 // userId is only compared with the real session, to notice a change of account. It grants nothing.
 const formSchema = z.object({ userId: z.uuid(), values: z.record(z.string(), z.unknown()) });
@@ -22,24 +18,10 @@ const formSchema = z.object({ userId: z.uuid(), values: z.record(z.string(), z.u
 const createSchema = formSchema.extend({ submissionKey: z.uuid() });
 const saveSchema = formSchema.extend({ proposalId: z.uuid(), expectedVersion: z.number().int().positive() });
 
-const failure = (message: string, more: Partial<SaveFailure> = {}): SaveFailure => ({ ok: false, message, ...more });
 const unreadable = failure("The form could not be read, so nothing was saved.");
 const restoreSchema = z.object({
   userId: z.uuid(), proposalId: z.uuid(), sourceVersion: z.number().int().positive(), expectedVersion: z.number().int().positive(),
 });
-
-const unconfirmed = failure("We could not confirm that this was saved. Your text is still here. Save again: this will not save it twice.");
-const timeLimit = () => AbortSignal.timeout(15_000);
-
-/** Anyone can send these requests without using the form, so every one is checked from the start. */
-async function signedInUser(kept = "Your text is still here. "): Promise<CurrentUser | SaveFailure> {
-  try {
-    const user = await getCurrentUser();
-    return user ?? failure(`Your session has ended, so nothing was saved. ${kept}Sign in using a new tab, then try again.`, { needsSignIn: true });
-  } catch {
-    return failure(`The service is unavailable, so nothing was saved. ${kept}Try again shortly.`);
-  }
-}
 
 /** Checks the account and the content. The name comes from the account; any name sent is ignored. */
 function checkForm(user: CurrentUser, form: z.infer<typeof formSchema>): SaveFailure | { intake: Intake & { salesperson_name: string } } {
@@ -49,13 +31,6 @@ function checkForm(user: CurrentUser, form: z.infer<typeof formSchema>): SaveFai
   const result = validateIntake(form.values);
   if (!result.ok) return failure("Nothing was saved. Correct the fields below.", { errors: result.errors });
   return { intake: { ...result.intake, salesperson_name: user.full_name } };
-}
-
-function databaseFailure(action: string, error: Parameters<typeof toAppError>[0]): SaveFailure {
-  const { code, message } = toAppError(error);
-  if (code !== "UNEXPECTED") return failure(`${message} Nothing was saved.`);
-  console.error(`${action} failed`, error.code || "no response");
-  return unconfirmed;
 }
 
 export async function createProposal(input: unknown): Promise<SaveResult> {

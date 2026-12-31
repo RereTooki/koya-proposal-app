@@ -2,14 +2,9 @@ import { createHash } from "node:crypto";
 import { isDeepStrictEqual } from "node:util";
 import { formatMoney } from "@/lib/intake/money";
 import type { Intake } from "@/lib/intake/validate";
+import type { ClaudePart, Part } from "./parts";
 
-/** Written by Claude. Proposed Solution is two parts: the scope and the approach. */
-export const claudeParts = ["introduction", "project_scope", "recommended_approach", "deliverables", "next_steps"] as const;
-/** Written by this app, so a price or date can never be changed by a model. */
-export const appParts = ["timeline", "pricing"] as const;
-
-export type ClaudePart = (typeof claudeParts)[number];
-export type Part = ClaudePart | (typeof appParts)[number];
+export { appParts, claudeParts, type ClaudePart, type Part } from "./parts";
 export type ClaudeText = Record<ClaudePart, string>;
 export type Sections = Record<Part, string>;
 export type Term = { id: string; type: string; status: string; value: Record<string, unknown> };
@@ -20,6 +15,9 @@ export const TO_BE_CONFIRMED = "To be confirmed.";
 function recordedPrice({ estimated_pricing: { type, currency, min_minor, max_minor } }: Intake) {
   return type && currency && min_minor !== null && max_minor !== null ? { currency, min_minor, max_minor } : null;
 }
+
+/** What a confirmation or a written reason was about. */
+export const recordedValues = (intake: Intake) => ({ price: recordedPrice(intake), timeline: intake.proposed_timeline });
 
 /** The recorded values, word for word. The pricing note is internal, so it is never used. */
 export function writeAppParts(intake: Intake): Pick<Sections, "timeline" | "pricing"> {

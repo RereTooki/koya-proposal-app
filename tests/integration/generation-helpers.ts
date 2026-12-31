@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { afterAll, beforeAll, expect, vi } from "vitest";
 import { generateProposal, type Options } from "@/lib/generation/generate";
+import type { WrittenSection } from "@/lib/generation/visible";
 import { startStub } from "../claude-stub";
 import { admin, intake, signedInUser, withDatabase, type TestUser } from "./helpers";
 
@@ -29,9 +30,9 @@ export async function draft(behaviour: string, user = owner, changes: Record<str
   return { id: data[0].proposal_id, company, user };
 }
 
-export const generate = (made: Made, more: { key?: string; version?: number; replaceEdited?: boolean; as?: TestUser; role?: "salesperson" | "approver" } & Options = {}) => {
-  const { key = randomUUID(), version = 1, replaceEdited = false, as = made.user, role = "salesperson", ...options } = more;
-  return generateProposal(as.client, { id: as.id, full_name: "Test", role }, { proposalId: made.id, requestKey: key, expectedVersion: version, replaceEdited },
+export const generate = (made: Made, more: { key?: string; version?: number; replaceEdited?: boolean; section?: WrittenSection; as?: TestUser; role?: "salesperson" | "approver" } & Options = {}) => {
+  const { key = randomUUID(), version = 1, replaceEdited = false, section, as = made.user, role = "salesperson", ...options } = more;
+  return generateProposal(as.client, { id: as.id, full_name: "Test", role }, { proposalId: made.id, requestKey: key, expectedVersion: version, replaceEdited, section },
     { claude: { apiKey: "made-up-key-for-tests", model: "claude-sonnet-5-6", baseURL: stub.url }, retryWaitMs: 10, ...options });
 };
 

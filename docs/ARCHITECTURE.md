@@ -59,7 +59,7 @@ If the reply is lost, saving again with the same key finds the first proposal. I
 1. The edit page opens the current version. Only the owner can open it; everyone else gets "not found".
 2. The Server Action checks the session, that the account is the one that opened the form, and every field.
 3. It calls `save_version` with the version number that was opened. The database adds a new version, or refuses if a newer one exists. Old versions never change.
-4. Proposal text, sources and flags are carried over. A confirmed price or timeline becomes unconfirmed if its value in the form changed.
+4. Proposal text and sources are carried over, and every section is checked again. A confirmed price or timeline becomes unconfirmed if its value in the form changed.
 
 **Conflicts.** The form keeps the typed text and offers to load the newer version. Fields changed on one side only are combined. For fields changed on both sides, the person must choose before saving.
 
@@ -82,18 +82,20 @@ The engine and its screen are built and tested against a pretend Claude server. 
 | File | Job |
 |---|---|
 | `generate.ts` | Runs the steps below in order, with at most one retry |
-| `runs.ts` | Calls the database functions of migration `0005` |
+| `runs.ts` | Calls the generation functions of migrations `0005` to `0007` |
 | `prompt.ts`, `schema.ts` | What Claude is told, and what it must return |
 | `claude.ts`, `failures.ts` | The Anthropic SDK, and a safe code and message for each failure |
 | `sections.ts` | Writes Timeline and Pricing from the recorded values |
-| `commitments.ts` | Flags prices, dates, discounts and guarantees that were not recorded |
+| `commitments.ts` | Flags prices, dates, discounts, guarantees and other terms that were not recorded |
+| `recheck.ts` | Checks again after a change, and keeps decisions people already made |
+| `visible.ts`, `parts.ts` | The six visible sections and the seven stored parts |
 | `models.ts`, `limits.ts` | Allowed models with prices, and time limits |
 
 1. The browser sends a request key to `/proposals/[id]/generate`. The server checks the website it came from, the session and the account.
 2. `start_generation` locks the proposal and checks the owner, version, required details, other active runs and limits. It then saves the run. Claude has not been called yet.
 3. `begin_generation_attempt` runs before each Claude call. It stops if the run expired or the proposal was edited.
 4. The server calls Claude and waits, for at most 240 seconds including a retry.
-5. The reply must end normally, come from the expected model, and have exactly five filled-in parts within their lengths.
+5. The reply must end normally, come from the expected model, and have exactly the requested parts, filled in and within their lengths.
 6. `complete_generation` saves the version, the run and the audit entries in one transaction. If the proposal changed or the run expired, it discards the text instead.
 
 - **Screen:** the panel on the proposal page reads the saved run, so a reload or return shows its true state and starts nothing. While a run is open it asks every 2 seconds. If the reply to a request is lost, it looks for the new run, and a repeat uses the same key.
@@ -105,6 +107,38 @@ The engine and its screen are built and tested against a pretend Claude server. 
 - **Not sent to Claude:** email address, call date, price, timeline and pricing note.
 - **Cost:** a call whose usage is unknown is recorded as unknown, and counts at its maximum towards the daily limit.
 - **Access:** owners read their own runs. Approvers read none. Nobody can write to the table, including the server key: only the functions can.
+
+## Changing, confirming and checking the text
+
+Every change below makes a new permanent version through `save_version`, with its audit entry in the same transaction. The database functions are in migrations `0006` and `0007`, and only the server can call them.
+
+| Change | Function | What it may alter |
+|---|---|---|
+| Edit a section | `edit_sections` | The words of that section. Never Timeline or Pricing |
+| Regenerate a section | `start_generation`, `complete_generation` | Only the chosen section |
+| Rebuild Timeline or Pricing | `rebuild_section` | That section, from the call details. Claude is not called |
+| Confirm the price or timeline | `set_term_confirmed` | The status of that term |
+| Dismiss a flag | `dismiss_flag` | That flag |
+
+- **Untouched sections:** the database copies them from the saved version. They are never taken from the request.
+- **Fingerprints:** a regeneration stores the SHA-256 of every part before and after. Only the owner can read them, because a hash of an old price could be guessed.
+- **Edited by hand:** a section counts as edited if its words match nothing Claude wrote for it. Replacing it is refused until the request says so. The check is in the database, before Claude is called.
+- **Confirmation:** the request carries the value that was on screen. It must equal the saved term and the call details, or nothing is confirmed. Any change of value removes the confirmation. Old versions keep theirs.
+- **Conflicts:** a stale change is refused. The section editor keeps the typed text, shows the newer text and asks which to keep. Unsaved text survives a refresh.
+
+**Flags**
+
+- Every section is checked on every save. A value equal to the recorded price or timeline is accepted. If that value is not confirmed yet, the missing confirmation blocks submission instead.
+- A blocking flag closes when its words change, when the recorded price or timeline becomes the stated one, or when someone writes a reason of at least 10 characters.
+- The reason stays with the version, with the name and time, and the approver sees it.
+- A reason is dropped when its section changes, or when the recorded price or timeline changes.
+- **Support from other call details.** A blocking flag becomes a non-blocking note when a sentence in the client's needs, project scope, goals or recommended services states the same claim (`support.ts`). The words that carry the claim must be the same, in the same order. Only grammar words may differ, so a request, denial, hedge, question or missing limit does not count. The speaker must not disagree ("we" and "they"), and "We guarantee it." says too little to match.
+- **Never supported by notes:** anything in Timeline or Pricing, any sentence with a discount, price and payment statements, and statements of when this work is delivered.
+- The note records which detail and which words supported it. If they are later edited away, the flag blocks again. Earlier versions keep what they said.
+- A note is not a dismissal: no reason or person is recorded, and a person's dismissal is never replaced by a note.
+- Each sentence has its own flag, so a reason given for one never covers another.
+- The database keeps every flag on unchanged words, whatever list the app sends.
+- The check finds patterns. It cannot prove that a statement is true and can miss unusual wording, so a person must read the text.
 
 ## Dashboard search, filters and pages
 

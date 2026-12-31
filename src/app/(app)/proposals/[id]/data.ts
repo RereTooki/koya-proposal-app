@@ -2,6 +2,7 @@ import "server-only";
 import { notFound } from "next/navigation";
 import { z } from "zod";
 import type { Flag } from "@/lib/generation/commitments";
+import type { Term } from "@/lib/generation/sections";
 import { readStoredIntake, type StoredIntake } from "@/lib/intake/stored";
 import { createUserClient } from "@/lib/supabase/server";
 import { changedItems, describeChange } from "@/lib/versions";
@@ -20,7 +21,7 @@ export async function getOwnProposal(id: string) {
   const proposal = await supabase.from("proposals").select("id, status, current_version, updated_at").eq("id", id).maybeSingle();
   if (proposal.error) throw new Error("Could not load the proposal");
   if (!proposal.data) return null;
-  const version = await supabase.from("proposal_versions").select("intake, sections, flags, change_kind")
+  const version = await supabase.from("proposal_versions").select("intake, sections, flags, commercial_terms, change_kind")
     .eq("proposal_id", id).eq("version_number", proposal.data.current_version).single();
   if (version.error) throw new Error("Could not load the proposal version");
   return {
@@ -41,14 +42,14 @@ export async function getSubmissions(id: string) {
 
 export async function getSubmittedContent(versionId: string) {
   const supabase = await createUserClient();
-  const { data, error } = await supabase.from("proposal_versions").select("intake, sections, flags").eq("id", versionId).single();
+  const { data, error } = await supabase.from("proposal_versions").select("intake, sections, flags, commercial_terms").eq("id", versionId).single();
   if (error) throw new Error("Could not load the submitted version");
   return { ...readText(data), intake: readStoredIntake(data.intake) };
 }
 
-function readText({ sections, flags }: { sections: unknown; flags: unknown }) {
+function readText({ sections, flags, commercial_terms }: { sections: unknown; flags: unknown; commercial_terms: unknown }) {
   const text = (sections ?? {}) as Record<string, string>;
-  return { sections: text, flags: (flags ?? []) as Flag[], hasText: Object.keys(text).length > 0 };
+  return { sections: text, flags: (flags ?? []) as Flag[], terms: (commercial_terms ?? []) as Term[], hasText: Object.keys(text).length > 0 };
 }
 
 /** The newest actions. Row-level security limits an approver to actions on submitted versions. */
@@ -75,6 +76,7 @@ export type VersionSummary = {
   intake: StoredIntake;
   sections: Record<string, string>;
   flags: Flag[];
+  terms: Term[];
   hasText: boolean;
 };
 
