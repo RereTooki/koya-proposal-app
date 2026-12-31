@@ -10,9 +10,10 @@
   }
   try {
     // The mode stays at its default: with "same-origin" the browser would send "Origin: null" from this page.
+    // Cookies are left on: the app ignores them here, but Vercel's Preview protection needs its own.
     const response = await fetch("/d", {
       method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ token }),
-      cache: "no-store", credentials: "omit", redirect: "error", referrerPolicy: "no-referrer",
+      cache: "no-store", redirect: "error", referrerPolicy: "no-referrer",
     });
     if (!response.ok) {
       message.textContent = response.headers.get("content-type")?.startsWith("text/plain") ? await response.text() : "The document is unavailable just now. Try again shortly.";
