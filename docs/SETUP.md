@@ -91,6 +91,7 @@ On 31 December 2026 the public nameservers of `reretooki.com` were `ns1.qservers
    - `RESEND_API_KEY=` the key
    - `EMAIL_FROM=Koya Proposal App <proposals@mail.reretooki.com>`
    - `EMAIL_DOMAIN_VERIFIED=true` (only when step 6 shows Verified)
+   - `EMAIL_REPLY_TO=` your own inbox, needed while test accounts use `example.com` addresses
 9. **Live test.** Restart the app, and send one approved test proposal whose client email is your own inbox. Check the sender, recipient, wording, link and that the attachment opens. Record its SHA-256 against the fingerprint on screen.
 
 While the app runs on your computer the link in the email opens only on your computer, and no webhook can reach it, so the status stays Accepted until it is deployed or you record what Resend shows.

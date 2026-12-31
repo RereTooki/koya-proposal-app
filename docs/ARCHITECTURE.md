@@ -186,7 +186,7 @@ $env:LIVE_CLAUDE="1"; $env:LIVE_DIR="C:\Temp\koya-live"; npx playwright test -c 
 
 ## Email delivery
 
-PDF export and client links never depend on email. Resend's official Node.js SDK is used on the server only. Built and tested with a pretend Resend server; not yet tested with the real one.
+PDF export and client links never depend on email. Resend's official Node.js SDK is used on the server only. Tested with a pretend Resend server, plus one real send from a local copy. Webhooks await deployment.
 
 **Adapter** (`src/lib/email/provider.ts`). Delivery code knows only this, so the provider can be replaced without touching approval or delivery rules:
 

@@ -30,7 +30,7 @@ On your computer only, never in Vercel:
 | `SUPABASE_DB_URL` | Migrations and backup |
 | `ALLOW_TEST_DATA` | Automated tests, in `.env.local` only |
 
-For generation and email (all server only): `ANTHROPIC_API_KEY`, `ANTHROPIC_MODEL`, `APP_URL`, `RESEND_API_KEY`, `EMAIL_FROM`, `EMAIL_DOMAIN_VERIFIED`, `RESEND_WEBHOOK_SECRET`, `CRON_SECRET`. See `SETUP.md`, Parts D and F. The daily task is declared in `vercel.json`.
+For generation and email (all server only): `ANTHROPIC_API_KEY`, `ANTHROPIC_MODEL`, `APP_URL`, `RESEND_API_KEY`, `EMAIL_FROM`, `EMAIL_DOMAIN_VERIFIED`, `EMAIL_REPLY_TO` (optional), `RESEND_WEBHOOK_SECRET`, `CRON_SECRET`. See `SETUP.md`, Parts D and F. The daily task is declared in `vercel.json`.
 
 **Before deploying this version**, apply migrations 0005 to 0009 to production, after a backup.
 

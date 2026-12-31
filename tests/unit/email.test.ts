@@ -4,7 +4,7 @@ import { encodedSize, MAX_ENCODED_BYTES } from "@/lib/email/delivery";
 import { bodyTemplate, fillBody, subjectFor } from "@/lib/email/message";
 import type { EmailMessage } from "@/lib/email/provider";
 import { resendAddress, resendProvider } from "@/lib/email/resend";
-import { emailSettings } from "@/lib/email/settings";
+import { emailSettings, replyAddress } from "@/lib/email/settings";
 import { signedEvent, webhookSecret } from "../fixtures/webhook";
 import { startResendStub } from "../resend-stub";
 
@@ -24,6 +24,15 @@ describe("email settings", () => {
     ["APP_URL", "http://app.example.com"],
   ])("refuses %s = %j, naming the setting and not the value", (name, value) => {
     expect(emailSettings({ ...good, [name]: value })).toEqual({ missing: [name] });
+  });
+  it("never offers a made-up test address for replies", () => {
+    for (const made of ["seller@example.com", "a@sub.example.org", "a@app.test", "a@x.invalid", "a@localhost"]) {
+      expect(replyAddress(made)).toBeNull();
+      expect(replyAddress(made, "owner@real-mail.com")).toBe("owner@real-mail.com");
+    }
+    expect(replyAddress("seller@koya-talent.com", "owner@real-mail.com")).toBe("seller@koya-talent.com");
+    expect(replyAddress(undefined)).toBeNull();
+    expect(emailSettings({ ...good, EMAIL_REPLY_TO: "not an address" })).toEqual({ missing: ["EMAIL_REPLY_TO"] });
   });
   it("sends to Resend or to a pretend server on this computer, nowhere else", () => {
     expect(resendAddress(undefined)).toBe("https://api.resend.com");

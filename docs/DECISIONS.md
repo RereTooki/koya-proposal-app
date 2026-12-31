@@ -69,6 +69,6 @@
 | 65 | A refused retry stays Unknown | The refusal says nothing about the first attempt | A person has to check |
 | 66 | A server error or lost connection from Resend is Unknown, not Failed | The email may have been taken | More manual checks during an outage |
 | 67 | Send limits: 10 a user an hour, 90 a day for the team | Stay inside the free plan | A busy day has to wait |
-| 68 | Replies go to the salesperson's sign-in email | The sending subdomain receives no mail | That address is visible to the client |
+| 68 | Replies go to the salesperson's sign-in email, or to `EMAIL_REPLY_TO` if that is a reserved test address; with neither, nothing is sent | The sending subdomain receives no mail | That address is visible to the client |
 | 69 | The scheduled task is one Vercel cron a day | No new service | An interrupted send shows as Unknown on screen at once, but is written down only the next day or on retry |
 | 70 | A sending-only Resend key limited to `mail.reretooki.com` | Least access | The app cannot look an email up; events and a person do that |

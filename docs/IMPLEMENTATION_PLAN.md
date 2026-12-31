@@ -28,11 +28,11 @@ If an outside limit prevents a live test, the limit is explained in `TEST_EVIDEN
 | 1 to 3 | Complete on the test project. Phase 2 is deployed |
 | 4. Approval and PDF | Built and tested on the test project. Not deployed |
 | 5. Materials | Built and tested with a pretend Claude. T03, T37 and T38 not run with the real Claude. Not deployed |
-| 6. Delivery | Built and tested with a pretend Resend. Live send (T06, T88, T90) waits for the owner's Resend setup; T59 and T99 wait for deployment |
+| 6. Delivery | Built; tested with a pretend Resend and one real send (T06, T88, T90). T59 and T99 wait for deployment |
 | 7. Operations and security | Built and tested on the test project. Not deployed |
-| 8. Acceptance testing | Regression run on the test project. Live tests above, T77, and T03, T37, T38 with real Claude remain |
+| 8. Acceptance testing | 122 of 125 tests passed. T59, T77, T99 wait for deployment |
 
-Phases 6 to 8 were done together on 31 December. Live deployment, the sample, video and remaining documents were not started.
+Phases 6 to 8 were done together on 31 December. The plan for deployment and submission is in `FINALISATION_PLAN.md`; nothing has been deployed.
 
 ## Finished means
 

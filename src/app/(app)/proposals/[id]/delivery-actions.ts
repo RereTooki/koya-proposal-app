@@ -3,7 +3,7 @@
 import { z } from "zod";
 import { retryDelivery, sendProposal, type DeliveryResult } from "@/lib/email/delivery";
 import { resendProvider } from "@/lib/email/resend";
-import { emailSettings } from "@/lib/email/settings";
+import { emailSettings, replyAddress } from "@/lib/email/settings";
 import { toAppError } from "@/lib/errors";
 import { cleanText } from "@/lib/intake/validate";
 import { createAdminClient } from "@/lib/supabase/admin";
@@ -35,7 +35,9 @@ export async function sendToClient(input: unknown): Promise<ActionResult> {
   try {
     const supabase = await createUserClient();
     const account = await supabase.auth.getUser();
-    return answer(await sendProposal({ userId: user.id, replyTo: account.data.user?.email ?? null, ...parsed.data }, ready.deps));
+    const replyTo = replyAddress(account.data.user?.email, ready.deps.settings.replyTo);
+    if (!replyTo) return refuse("Replies would go to an address that cannot receive them, so nothing was sent. Ask your administrator to set EMAIL_REPLY_TO.");
+    return answer(await sendProposal({ userId: user.id, replyTo, ...parsed.data }, ready.deps));
   } catch {
     console.error("sendToClient could not be completed");
     return refuse("We could not confirm the result. Reload the page to see what was saved before doing anything else.");

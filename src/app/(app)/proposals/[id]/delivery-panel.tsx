@@ -62,11 +62,12 @@ export function DeliveryPanel({ deliveries, send, unavailable, isOwner }: Props)
           {message && send.preview.attachment.fits && message.includes("over the limit") && (
             <label className="mt-2 flex gap-2"><input type="checkbox" className="mt-1" checked={linkOnly} onChange={(event) => setLinkOnly(event.target.checked)} />Send the link without the attachment</label>
           )}
+          {!send.preview.replyTo && <p className="mt-2 text-amber-900">Replies would go to an address that cannot receive them, so this cannot be sent until EMAIL_REPLY_TO is set.</p>}
           <label className="mt-3 flex gap-2">
             <input type="checkbox" className="mt-1" checked={checked} disabled={busy} onChange={(event) => setChecked(event.target.checked)} />
             <span>I have checked the recipient and the attachment</span>
           </label>
-          <button type="button" className={`${primary} mt-3`} disabled={busy || !checked}
+          <button type="button" className={`${primary} mt-3`} disabled={busy || !checked || !send.preview.replyTo}
             onClick={() => run(() => sendToClient({ exportId: send.exportId, recipient: send.preview.to, attach }))}>
             {busy ? "Sending…" : "Send to client"}
           </button>

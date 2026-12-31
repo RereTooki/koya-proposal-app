@@ -15,7 +15,8 @@ const next = (port: number, env: Record<string, string>) => ({
 
 export default defineConfig({
   testDir: ".",
-  testMatch: "live.spec.ts",
+  // One file at a time, so that asking for one never spends money on the other.
+  testMatch: process.env.LIVE_SPEC ?? "live.spec.ts",
   workers: 1,
   retries: 0,
   timeout: 300_000,

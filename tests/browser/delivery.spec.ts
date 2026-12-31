@@ -49,6 +49,9 @@ test("T56, T87, T89: preview, one send, Accepted, then Delivered by a signed eve
   await page.goto(`/proposals/${made.id}`);
   const preview = panel(page).getByLabel("Email preview");
   await expect(preview).toContainText(intake.client_email);
+  // The seller's sign-in address is made up, so replies go to the configured one.
+  await expect(preview).toContainText("replies@example.com");
+  await expect(preview).not.toContainText(seller.email);
   await expect(preview).toContainText(`Proposal for ${made.company}`);
   await expect(preview).toContainText(".pdf");
   await expect(preview).toContainText("[secure link, created when you send]");

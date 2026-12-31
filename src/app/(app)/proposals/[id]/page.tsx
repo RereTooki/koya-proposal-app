@@ -21,7 +21,7 @@ import { DecisionPanel, DocumentsPanel, SubmitPanel } from "./approval-panels";
 import { MaterialsPanel } from "./materials-panel";
 import { DeliveryPanel } from "./delivery-panel";
 import { closedStatuses, previewDelivery } from "@/lib/email/delivery";
-import { emailSettings } from "@/lib/email/settings";
+import { emailSettings, replyAddress } from "@/lib/email/settings";
 
 export const metadata: Metadata = { title: "Proposal" };
 
@@ -56,7 +56,7 @@ async function OwnerView({ user, proposal, saved, restoredFrom }: OwnerProps) {
   const sendable = canGenerate && approved ? documents.find((item) => item.versionId === approved.versionId && item.status === "ready") : undefined;
   const open = sendable && !deliveries.some((item) => item.versionId === sendable.versionId && !closedStatuses.includes(item.status));
   const email = emailSettings();
-  const preview = open && !("missing" in email) ? await previewDelivery(sendable.id, email.from, (await (await createUserClient()).auth.getUser()).data.user?.email ?? null) : null;
+  const preview = open && !("missing" in email) ? await previewDelivery(sendable.id, email.from, replyAddress((await (await createUserClient()).auth.getUser()).data.user?.email, email.replyTo)) : null;
   return (
     // A new key after every change, so the controls start from what the server now holds.
     <GenerationProvider key={`${current_version}-${latest?.id}-${latest?.status}`} {...ids} version={current_version} latest={latest}

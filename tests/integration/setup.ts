@@ -12,6 +12,8 @@ process.env.ANTHROPIC_BASE_URL = `http://127.0.0.1:${process.env.CLAUDE_STUB_POR
 process.env.RESEND_API_KEY = "re_made_up_key_for_tests";
 process.env.EMAIL_FROM = "Koya Proposal App <proposals@mail.reretooki.com>";
 process.env.EMAIL_DOMAIN_VERIFIED = "true";
+// Test accounts use example.com addresses, so replies go here instead.
+process.env.EMAIL_REPLY_TO = "replies@example.com";
 process.env.RESEND_BASE_URL = `http://127.0.0.1:${process.env.RESEND_STUB_PORT ?? 9}`;
 process.env.RESEND_WEBHOOK_SECRET = "whsec_" + Buffer.from("made-up-webhook-secret-for-tests").toString("base64");
 process.env.CRON_SECRET = "made-up-cron-secret-for-tests";
