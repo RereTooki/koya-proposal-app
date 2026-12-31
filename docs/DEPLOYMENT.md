@@ -1,6 +1,6 @@
 # Deployment guide
 
-**Status on 30 December 2026: not deployed.** The steps below have not been carried out. A Vercel web address alone does not mean the app is deployed: see [Verification](#8-verification-after-deployment).
+**Status on 31 December 2026: deployed and verified** at <https://koya-proposal-app-murex.vercel.app>. Tests T115 to T120 passed; T115 to T118 include manual testing by the user. Results are in `TEST_EVIDENCE.md`. The production database holds two accounts and one deliberate record, `Deployment check - please ignore`, which is kept. This covers Phase 2 only: generation, approval, PDF, uploads and email are not built yet.
 
 ## 1. How the environments are separated
 
