@@ -2,6 +2,7 @@
 
 import { randomBytes } from "node:crypto";
 import { z } from "zod";
+import { clientLinkPath } from "@/lib/client-link";
 import { createFinalDocument, sha256 } from "@/lib/documents/store";
 import { toAppError } from "@/lib/errors";
 import { cleanText } from "@/lib/intake/validate";
@@ -76,7 +77,7 @@ export async function createClientLink(exportId: unknown): Promise<ActionResult>
   if (!id.success) return unreadable;
   const token = randomBytes(32).toString("base64url");
   const { error } = await createAdminClient().rpc("create_client_link", { p_actor_id: user.id, p_export_id: id.data, p_token_hash: sha256(token) }).abortSignal(timeLimit());
-  return error ? explain("create_client_link", error) : { ok: true, path: `/d/${token}` };
+  return error ? explain("create_client_link", error) : { ok: true, path: clientLinkPath(token) };
 }
 
 export async function revokeClientLink(linkId: unknown): Promise<ActionResult> {

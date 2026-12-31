@@ -128,16 +128,18 @@ test("T03, T05, T44, T50, T51, T54: files, generation, rejection, correction, ap
 
   await documents.getByRole("button", { name: "Create client link" }).click();
   const address = await documents.getByRole("textbox").inputValue();
-  expect(address).toMatch(/\/d\/[A-Za-z0-9_-]{43}$/);
+  expect(address).toMatch(/\/d\/#[A-Za-z0-9_-]{43}$/);
   const client = await browser.newContext({ baseURL });
-  const opened = await client.request.get(address);
+  const reader = await client.newPage();
+  const [opened] = await Promise.all([reader.waitForResponse((response) => response.request().method() === "POST"), reader.goto(address)]);
   expect(opened.status()).toBe(200);
   expect(await pdfText(await opened.body())).toContain("handover session");
   // Signed out, the app's own download and preview addresses give nothing.
   expect((await client.request.get((await downloadLink.getAttribute("href"))!, { maxRedirects: 0 })).status()).not.toBe(200);
   await documents.getByRole("button", { name: "Withdraw" }).click();
   await expect(documents).toContainText("revoked");
-  expect((await client.request.get(address)).status()).toBe(410);
+  await (await client.newPage()).goto(address).then(async (response) => expect(response!.status()).toBe(200));
+  await expect(client.pages().at(-1)!.getByRole("status")).toContainText("expired or been withdrawn");
   await client.close();
 });
 

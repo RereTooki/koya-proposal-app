@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { GET as cron } from "@/app/api/cron/daily/route";
 import { POST as webhook } from "@/app/api/webhooks/resend/route";
-import { GET as openLink } from "@/app/d/[token]/route";
+import { POST as openLink } from "@/app/d/route";
 import { createFinalDocument, sha256 } from "@/lib/documents/store";
 import { previewDelivery, retryDelivery, sendProposal } from "@/lib/email/delivery";
 import type { EmailMessage, EmailProvider } from "@/lib/email/provider";
@@ -10,7 +10,7 @@ import { resendProvider } from "@/lib/email/resend";
 import { emailSettings, type EmailSettings } from "@/lib/email/settings";
 import { signedEvent } from "../fixtures/webhook";
 import { startResendStub } from "../resend-stub";
-import { admin, intake, newVisitor, saveVersion, signedInUser, submittedProposal, withDatabase, type TestUser } from "./helpers";
+import { admin, linkRequest, intake, newVisitor, saveVersion, signedInUser, submittedProposal, withDatabase, type TestUser } from "./helpers";
 
 // Delivery against the real database and storage, with a pretend Resend server. No email leaves this computer.
 
@@ -94,9 +94,9 @@ describe("sending the approved proposal", () => {
     expect(call!.body).toMatchObject({ from: settings.from, to: [intake.client_email], reply_to: owner.email, subject: preview!.subject });
     expect(sha256(Buffer.from(call!.body.attachments![0]!.content, "base64"))).toBe(made.file.sha256);
     expect(call!.body.attachments![0]!.filename).toBe(preview!.attachment.filename);
-    const link = /http\S+\/d\/(\S+)/.exec(call!.body.text)!;
+    const link = /http\S+\/d\/#(\S+)/.exec(call!.body.text)!;
     expect(call!.body.text.replace(link[0], "[secure link, created when you send]")).toBe(preview!.body);
-    const opened = await openLink(new Request("http://localhost/d/x"), { params: Promise.resolve({ token: link[1]! }) });
+    const opened = await openLink(linkRequest(link[1]));
     expect(opened.status).toBe(200);
     expect(sha256(new Uint8Array(await opened.arrayBuffer()))).toBe(made.file.sha256);
     // Only a hash of the token is stored, anywhere.

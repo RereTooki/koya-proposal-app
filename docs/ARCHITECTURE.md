@@ -51,6 +51,9 @@ Word files: only `word/document.xml` is opened, with limits on entry count and u
 - `claim_export` allows a final PDF only for the current, approved version whose hash matches the decision. There is at most one per version, a stored file is never written over, and a finished record cannot change. A failed attempt leaves the approval in place.
 - Downloads check the signed-in person through row-level security, compare the file's SHA-256 with the record, then redirect to a 60-second storage link.
 - A client link is a random 256-bit token, of which only the hash is kept. It lasts 30 days, can be withdrawn at once, and keeps showing the approved version it was made for.
+- Its address is `/d/#token`. Browsers never send the part after `#`, so no request log, referrer or redirect can hold it. The page at `/d` is the same for everyone: its script (`public/d/view.js`) takes the token, clears it from the address bar and sends it in the body of `POST /d`.
+- `POST /d` accepts only requests from the app's own pages, then checks the token's hash, withdrawal, expiry, and the file's SHA-256 before returning the PDF. Nothing in it logs the request. Answers are `no-store` and `no-referrer`, and the page may run only its own script.
+- Old addresses, `/d/<token>`, answer 410 without looking at the token. They are not redirected.
 
 ## Why an approval cannot be reused
 
