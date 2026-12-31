@@ -21,6 +21,15 @@ If an outside limit prevents a live test, the limit is explained in `TEST_EVIDEN
 | 7. Hardening | Accessibility, outage tests, full rerun of every test | T74-T76, then all |
 | 8. Submission | Live deployment, sample, video, documents | T77 |
 
+## Progress
+
+| Phase | State on 31 December 2026 |
+|---|---|
+| 1 to 3 | Complete on the test project. Phase 2 is deployed |
+| 4. Approval and PDF | Built and tested on the test project. Not deployed |
+| 5. Materials | Built and tested with a pretend Claude. T03, T37 and T38 not run with the real Claude. Not deployed |
+| 6 to 8 | Not started |
+
 ## Finished means
 
 - [ ] All seven PRD scenarios work in the deployed application.

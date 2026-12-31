@@ -43,7 +43,7 @@ export default async function VersionPage({ params }: { params: Promise<{ id: st
           underReview={status === "pending_approval" || status === "approved"} />
       )}
       {version.hasText && <TermsCard terms={version.terms} />}
-      {version.hasText && <ProposalText sections={version.sections} flags={version.flags} />}
+      {version.hasText && <ProposalText sections={version.sections} flags={version.flags} sources={version.sources} />}
       <IntakeDetails intake={version.intake} />
     </div>
   );

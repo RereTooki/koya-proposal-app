@@ -3,11 +3,12 @@ import Anthropic from "@anthropic-ai/sdk";
 import { classifyError, type CallFailure, type FailureCode } from "./failures";
 import { MAX_OUTPUT_TOKENS } from "./limits";
 import { costMicros, type ModelId } from "./models";
-import { outputSchema, readReply } from "./schema";
+import { outputSchema, readDocumentReply, readReply } from "./schema";
 import type { ClaudePart, ClaudeText } from "./sections";
+import type { Evidence } from "./sources";
 
 export type Usage = { inputTokens: number; outputTokens: number; costMicros: number };
-export type CallResult = { usage?: Usage; requestId?: string } & ({ ok: true; text: Partial<ClaudeText> } | ({ ok: false } & CallFailure));
+export type CallResult = { usage?: Usage; requestId?: string } & ({ ok: true; text: Partial<ClaudeText>; evidence?: Evidence } | ({ ok: false } & CallFailure));
 
 export type ClaudeSettings = { apiKey: string; model: ModelId; baseURL?: string };
 
@@ -20,7 +21,7 @@ export function claudeAddress(override: string | undefined): string {
 }
 
 /** One call. Retries are decided by the caller, which knows how much time is left. */
-export async function callClaude(settings: ClaudeSettings, system: string, user: string, parts: readonly ClaudePart[], timeLeftMs: number): Promise<CallResult> {
+export async function callClaude(settings: ClaudeSettings, system: string, user: string, parts: readonly ClaudePart[], timeLeftMs: number, withDocuments = false): Promise<CallResult> {
   // The SDK refuses a fraction of a millisecond.
   const budgetMs = Math.max(Math.floor(timeLeftMs), 1);
   let replyStarted = false;
@@ -35,10 +36,10 @@ export async function callClaude(settings: ClaudeSettings, system: string, user:
       max_tokens: MAX_OUTPUT_TOKENS,
       system,
       messages: [{ role: "user", content: user }],
-      output_config: { effort: "medium", format: { type: "json_schema", schema: outputSchema(parts) } },
+      output_config: { effort: "medium", format: { type: "json_schema", schema: outputSchema(parts, withDocuments) } },
     }, { signal: stop.signal });
     stream.on("connect", () => { replyStarted = true; });
-    return readMessage(await stream.finalMessage(), settings.model, parts, stream.request_id ?? undefined);
+    return readMessage(await stream.finalMessage(), settings.model, parts, withDocuments, stream.request_id ?? undefined);
   } catch (error) {
     if (stop.signal.aborted) return { ok: false, code: "timed_out", retry: false, unused: false };
     return { ok: false, ...classifyError(error, replyStarted) };
@@ -47,7 +48,7 @@ export async function callClaude(settings: ClaudeSettings, system: string, user:
   }
 }
 
-function readMessage(message: Anthropic.Message, model: ModelId, parts: readonly ClaudePart[], requestId?: string): CallResult {
+function readMessage(message: Anthropic.Message, model: ModelId, parts: readonly ClaudePart[], withDocuments: boolean, requestId?: string): CallResult {
   const { input_tokens, output_tokens, cache_creation_input_tokens, cache_read_input_tokens } = message.usage;
   // This app never uses the cache, which has other prices. If it appears, the cost is not known.
   const priced = message.model === model && !cache_creation_input_tokens && !cache_read_input_tokens;
@@ -66,6 +67,11 @@ function readMessage(message: Anthropic.Message, model: ModelId, parts: readonly
     case "schema_enforcement_failed": return failed("wrong_structure");
     default: return failed("incomplete_reply");
   }
-  const text = readReply(message.content.flatMap((block) => (block.type === "text" ? block.text : [])).join(""), parts);
+  const written = message.content.flatMap((block) => (block.type === "text" ? block.text : [])).join("");
+  if (withDocuments) {
+    const reply = readDocumentReply(written, parts);
+    return reply ? { ok: true, ...reply, ...known } : failed("wrong_structure");
+  }
+  const text = readReply(written, parts);
   return text ? { ok: true, text, ...known } : failed("wrong_structure");
 }

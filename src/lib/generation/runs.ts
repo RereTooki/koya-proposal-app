@@ -6,6 +6,7 @@ import type { Usage } from "./claude";
 import { messageFor } from "./failures";
 import type { Flag } from "./commitments";
 import type { Sections, Term } from "./sections";
+import type { Source } from "./sources";
 import type { WrittenSection } from "./visible";
 
 export type RunStatus = "running" | "succeeded" | "failed" | "expired" | "discarded";
@@ -42,9 +43,9 @@ export async function startRun(input: { userId: string; proposalId: string; requ
 export const beginAttempt = (runId: string, usage: RunUsage) =>
   call<RunStatus>("begin_generation_attempt", { p_run_id: runId, p_usage: toRow(usage) }, false);
 
-export async function completeRun(runId: string, sections: Partial<Sections>, terms: Term[], flags: Flag[], usage: RunUsage) {
+export async function completeRun(runId: string, sections: Partial<Sections>, terms: Term[], flags: Flag[], usage: RunUsage, sources: Source[] = []) {
   const [row] = await call<{ outcome: RunStatus; version_number: number | null }[]>("complete_generation", {
-    p_run_id: runId, p_sections: sections, p_terms: terms, p_flags: flags, p_usage: toRow(usage),
+    p_run_id: runId, p_sections: sections, p_terms: terms, p_flags: flags, p_usage: toRow(usage), p_sources: sources,
   });
   return row!;
 }

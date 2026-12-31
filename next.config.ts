@@ -11,6 +11,8 @@ const securityHeaders = [
 const nextConfig: NextConfig = {
   poweredByHeader: false,
   turbopack: { root: import.meta.dirname },
+  // The PDF font is read from disk at run time, so it has to be packaged with these routes.
+  outputFileTracingIncludes: { "/proposals/**": ["./src/assets/fonts/*.ttf"] },
   async headers() {
     return [{ source: "/:path*", headers: securityHeaders }];
   },

@@ -13,6 +13,7 @@ import { costMicros, type ModelId } from "./models";
 import { buildSystemPrompt, buildUserMessage } from "./prompt";
 import { recheckFlags } from "./recheck";
 import { beginAttempt, completeRun, failRun, readRun, startRun, type Run, type RunUsage } from "./runs";
+import { checkEvidence, type Document, type Source } from "./sources";
 import { buildTerms, claudeParts, writeAppParts, type ClaudePart, type ClaudeText, type Sections, type Term } from "./sections";
 import { partsOf, type WrittenSection } from "./visible";
 
@@ -35,7 +36,7 @@ function settings(): ClaudeSettings {
   return { apiKey: env.ANTHROPIC_API_KEY, model: env.ANTHROPIC_MODEL, baseURL: process.env.ANTHROPIC_BASE_URL };
 }
 
-type Prompt = { system: string; user: string; parts: readonly ClaudePart[] };
+type Prompt = { system: string; user: string; parts: readonly ClaudePart[]; documents: Document[] };
 
 /** The most one call can cost. Text never has more tokens than bytes; 2,000 more covers what the API adds. */
 const largestCost = (model: ModelId, prompt: Prompt) => costMicros(model, Buffer.byteLength(prompt.system + prompt.user) + 2_000, MAX_OUTPUT_TOKENS);
@@ -60,7 +61,12 @@ export async function generateProposal(reader: SupabaseClient, user: CurrentUser
   if (base.error) return refuse("unavailable", "The service is unavailable, so nothing was started. Try again shortly.");
   const intake = readStoredIntake(base.data?.intake);
   const parts = section ? partsOf(section) : claudeParts;
-  const prompt: Prompt = { system: buildSystemPrompt(parts), user: buildUserMessage(intake, parts), parts };
+  // Only files that were read, and are still in use. Row-level security limits them to the owner's.
+  const files = await reader.from("materials").select("id, filename, extracted_text")
+    .eq("proposal_id", proposalId).eq("status", "ready").is("removed_at", null).order("created_at").order("id");
+  if (files.error) return refuse("unavailable", "The supporting files could not be read, so nothing was started. Try again shortly.");
+  const documents: Document[] = files.data.map((file) => ({ id: file.id, filename: file.filename, text: file.extracted_text }));
+  const prompt: Prompt = { system: buildSystemPrompt(parts, documents.length > 0), user: buildUserMessage(intake, parts, documents), parts, documents };
 
   // The database checks the owner, the version, the details, the limits and other active runs.
   let runId: string;
@@ -81,7 +87,10 @@ export async function generateProposal(reader: SupabaseClient, user: CurrentUser
   try {
     const result = await callWithOneRetry(runId, claude, prompt, usage, options);
     // Null means the run was already closed, because it expired or the proposal was edited.
-    if (result?.ok) await save(runId, result.text, section, intake, base.data as Base, usage);
+    if (result?.ok) {
+      const sources = result.evidence ? checkEvidence(result.evidence, prompt.documents) : [];
+      await save(runId, result.text, sources, section, intake, base.data as Base, usage);
+    }
     else if (result) await failRun(runId, result.code, usage);
     return await reply(reader, runId, intake);
   } catch {
@@ -99,7 +108,7 @@ async function callWithOneRetry(runId: string, claude: ClaudeSettings, prompt: P
 
   for (let attempt = 1; ; attempt++) {
     if ((await beginAttempt(runId, usage)) !== "running") return null;
-    const result = await callClaude(claude, prompt.system, prompt.user, prompt.parts, remaining());
+    const result = await callClaude(claude, prompt.system, prompt.user, prompt.parts, remaining(), prompt.documents.length > 0);
     record(usage, result, performance.now() - startedAt);
     if (result.ok) return result;
     console.error("claude call failed", JSON.stringify({ run: runId, attempt, code: result.code, request: result.requestId ?? null }));
@@ -124,15 +133,15 @@ function record(usage: RunUsage, result: CallResult, elapsedMs: number) {
 
 type Base = { sections: Record<string, string>; commercial_terms: Term[]; flags: Flag[] };
 
-async function save(runId: string, text: Partial<ClaudeText>, section: WrittenSection | null, intake: ReturnType<typeof readStoredIntake>, base: Base, usage: RunUsage) {
+async function save(runId: string, text: Partial<ClaudeText>, sources: Source[], section: WrittenSection | null, intake: ReturnType<typeof readStoredIntake>, base: Base, usage: RunUsage) {
   if (section) {
     // Only the new words are sent. The database adds them to the saved version, and keeps its terms.
     const flags = recheckFlags({ ...base, intake }, { sections: { ...base.sections, ...text }, intake });
-    await completeRun(runId, text, base.commercial_terms, flags, usage);
+    await completeRun(runId, text, base.commercial_terms, flags, usage, sources);
     return;
   }
   const sections = { ...text, ...writeAppParts(intake) } as Sections;
-  await completeRun(runId, sections, buildTerms(intake, base.commercial_terms), checkCommitments(sections, intake), usage);
+  await completeRun(runId, sections, buildTerms(intake, base.commercial_terms), checkCommitments(sections, intake), usage, sources);
 }
 
 /** Says what the database holds, never what this request hoped for. */

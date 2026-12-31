@@ -60,7 +60,11 @@ export async function startStub(port = 0) {
     const content = body.messages[0]?.content ?? "";
     const company = /"company_name": "((?:[^"\\]|\\.)*)"/.exec(content)?.[1] ?? "";
     // It answers with the parts that were asked for. A request for one section can have its own marker, [[section:name]].
-    const parts = (body.output_config.format as { schema: { required: string[] } }).schema.required;
+    const required = (body.output_config.format as { schema: { required: string[] } }).schema.required;
+    const parts = required.filter((name) => name !== "sources" && name !== "conflicts");
+    // With documents, it quotes the first line of each one. A marker can make it lie or report a disagreement.
+    const documents = required.includes("sources")
+      ? JSON.parse(/<documents>\n([\s\S]*?)\n<\/documents>/.exec(content)![1]!) as { id: string; text: string }[] : null;
     const one = parts.length < 5;
     const behaviour = new RegExp(`\\[\\[${one ? "section" : "stub"}:([\\w-]+)\\]\\]`).exec(content)?.[1] ?? "good";
     calls.push({ company, behaviour, parts, body, key: request.headers.authorization });
@@ -68,9 +72,16 @@ export async function startStub(port = 0) {
     const text = one
       ? Object.fromEntries(parts.map((part) => [part, `${goodText[part as keyof typeof goodText]} Written again ${calls.filter((call) => call.company === company && call.parts.length < 5).length}.`])) as Partial<typeof goodText>
       : goodText;
+    const account = documents && {
+      sources: documents.map(({ id, text: words }) => ({
+        part: parts[0]!, document: id, claim: "You told us that orders are being missed.",
+        quote: content.includes("[[cite:false]]") ? "Words that are not in any of the files." : words.split("\n")[0]!.slice(0, 200),
+      })),
+      conflicts: content.includes("[[cite:conflict]]") ? [{ details: "The files give different numbers of staff.", documents: documents.map(({ id }) => id) }] : [],
+    };
     const answer = (parts: object, stop = "end_turn", model = body.model) => {
       begin(response, model);
-      finish(response, JSON.stringify(parts), stop);
+      finish(response, JSON.stringify({ ...parts, ...account }), stop);
     };
 
     switch (behaviour) {

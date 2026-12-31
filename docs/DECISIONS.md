@@ -55,3 +55,11 @@
 | 51 | Each sentence with a finding has its own flag | A reason is about one sentence | More entries to settle when a promise is repeated in different words |
 | 52 | Live Claude tests have their own configuration and must be switched on by name | A normal test run must never spend money | They are not repeated automatically when the code changes |
 | 53 | The usage display shows estimates to the proposal owner only | Approvers have no need for another person's usage, and the price can differ from the invoice | There is no organisation-wide view. The Claude Console has the billed amounts |
+| 54 | Files are limited to 5 per proposal, 4 MB each and 60,000 characters in total | The limits approved for this batch and in the first design | Larger files must be shortened or split |
+| 55 | The upload permission is a ten-minute database reservation checked by a storage rule | A signed upload address lasts two hours and is checked only when made | The browser uses the person's session to upload |
+| 56 | PDFs are read with `unpdf`, Word files with our own reader over `fflate` | Small, no outside service, and only the document text is opened | Headers, footers, text boxes in other parts and images are not read |
+| 57 | An unverified quotation is shown as unsupported but does not block submission | T85 asks for it to be flagged; price, date and promise checks still block | An approver must read the sources |
+| 58 | Claude is told which documents disagree; the app shows its account with the filenames | Code cannot judge meaning | A disagreement Claude misses is not shown |
+| 59 | Client links are served by the app, not by a storage address | Withdrawing one takes effect immediately | The file passes through a server function |
+| 60 | A client link keeps working after the proposal is edited | The client keeps seeing what was approved and given to them | The owner must withdraw it if it should stop |
+| 61 | The bundled font is Noto Sans | The built-in PDF fonts have no naira sign | About 1.3 MB in the repository |

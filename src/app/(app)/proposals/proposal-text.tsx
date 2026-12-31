@@ -1,18 +1,20 @@
 import type { ReactNode } from "react";
 import { formatDateTime } from "@/lib/format";
 import type { Flag } from "@/lib/generation/commitments";
+import { comparable, type Source } from "@/lib/generation/sources";
 import { partName, visibleSections, type SectionKey } from "@/lib/generation/visible";
 
 type Props = {
   sections: Record<string, string>;
   flags?: Flag[];
+  sources?: Source[];
   /** The owner's controls. Left out wherever the text is read-only. */
   sectionTools?: (section: SectionKey, text: ReactNode) => ReactNode;
   flagTools?: (flag: Flag) => ReactNode;
 };
 
 /** The saved proposal text, as plain text. React escapes it, so nothing in it can run. */
-export function ProposalText({ sections, flags = [], sectionTools = (_, text) => text, flagTools }: Props) {
+export function ProposalText({ sections, flags = [], sources = [], sectionTools = (_, text) => text, flagTools }: Props) {
   const open = flags.filter((flag) => flag.status !== "dismissed");
   const dismissed = flags.filter((flag) => flag.status === "dismissed");
   return (
@@ -60,7 +62,48 @@ export function ProposalText({ sections, flags = [], sectionTools = (_, text) =>
           )))}
         </section>
       ))}
+      <Sources sections={sections} sources={sources} />
     </section>
+  );
+}
+
+/** What the text took from supporting files. For internal review only: it is never in a client document. */
+function Sources({ sections, sources }: { sections: Record<string, string>; sources: Source[] }) {
+  if (sources.length === 0) return null;
+  const sent = sources.filter((source) => source.type === "sent");
+  const quotes = sources.filter((source) => source.type === "quote");
+  const conflicts = sources.filter((source) => source.type === "conflict");
+  return (
+    <div role="group" aria-label="Sources from supporting files" className="mt-5 border-t border-stone-200 pt-4">
+      <h3 className="font-semibold text-teal-950">Sources from supporting files</h3>
+      <p className="mt-1 text-sm text-stone-600">
+        Internal only. A matching quotation shows that those words are in the file. It does not show that the statement reads them correctly, so check each one.
+      </p>
+      {sent.length > 0 && <p className="mt-2 text-sm wrap-anywhere">Files given to Claude: {[...new Set(sent.map((source) => source.filename))].join(", ")}</p>}
+      {conflicts.length > 0 && (
+        <ul aria-label="Disagreements between files" className="mt-2 space-y-1 rounded-md border border-amber-300 bg-amber-50 px-4 py-2 text-sm text-amber-950">
+          {conflicts.map((conflict, index) => (
+            <li key={index} className="wrap-anywhere">Disagreement{conflict.filenames.length > 0 && ` between ${conflict.filenames.join(" and ")}`}: {conflict.details}</li>
+          ))}
+        </ul>
+      )}
+      {quotes.length === 0 ? <p className="mt-2 text-sm">No statement was attributed to a file.</p> : (
+        <ul className="mt-2 space-y-3 text-sm">
+          {quotes.map((source, index) => (
+            <li key={index} className="wrap-anywhere">
+              <p><strong>{partName(source.part)}:</strong> {source.claim}</p>
+              <p className="text-stone-700">{source.filename}: “{source.quote}”</p>
+              <p className={source.verified ? "text-stone-600" : "font-medium text-red-800"}>
+                {source.verified ? "Quotation found in the file" : "Unsupported: this quotation is not in the file. Do not rely on the statement."}
+              </p>
+              {!comparable(sections[source.part] ?? "").includes(comparable(source.claim)) && (
+                <p className="text-stone-600">The section does not contain these exact words now.</p>
+              )}
+            </li>
+          ))}
+        </ul>
+      )}
+    </div>
   );
 }
 

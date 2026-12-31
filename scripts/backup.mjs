@@ -24,12 +24,20 @@ try {
     approval_requests: "select * from public.approval_requests order by submitted_at",
     generation_runs: "select * from public.generation_runs order by created_at, id",
     audit_events: "select * from public.audit_events order by id",
+    materials: "select * from public.materials order by created_at, id",
+    exports: "select * from public.exports order by created_at, id",
+    client_links: "select * from public.client_links order by created_at, id",
     migrations: "select name, checksum from private.migrations order by name",
   };
   // A backup is taken before migration 0005 is applied, when this table does not exist yet.
   if (!(await db.query("select to_regclass('public.generation_runs') as found")).rows[0].found) {
     delete queries.generation_runs;
     console.log("generation_runs does not exist yet, so it is not in this backup.");
+  }
+  // Added by migration 0008. The stored files themselves are not in this backup.
+  if (!(await db.query("select to_regclass('public.materials') as found")).rows[0].found) {
+    for (const name of ["materials", "exports", "client_links"]) delete queries[name];
+    console.log("Migration 0008 is not applied, so there are no file or link records to back up.");
   }
   for (const [name, sql] of Object.entries(queries)) data[name] = (await db.query(sql)).rows;
   await db.query("commit");

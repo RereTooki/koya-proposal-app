@@ -27,7 +27,28 @@ Row-level security controls reading. Nobody writes to tables directly: every cha
 
 `approval_queue` is a view with one row per submission. It takes names and version numbers from the submitted version, and the reader's own access rules apply to it. Approvers use it instead of `proposals`, which holds the owner's latest unsent edits. A submission replaced by a newer edit shows as Superseded, so an approver knows it can no longer be decided.
 
-*Planned:* `exports` and `client_links` (Phase 4), `materials` (Phase 5), `deliveries` (Phase 6).
+| `materials` | Each supporting file: status, extracted text, who owns it |
+| `exports` | The one final PDF of an approved version: path, SHA-256, size, approval it came from |
+| `client_links` | Hash of each link token, expiry and withdrawal |
+
+*Planned:* `deliveries` (Phase 6).
+
+## Supporting files
+
+1. The browser asks the server for a place. `reserve_material` checks the owner and the five-file limit, and reserves one path (`owner/proposal/file`) for ten minutes.
+2. The browser uploads straight to the private `materials` bucket with the person's own session. The only storage rule for browsers allows an insert at a reserved path. Nothing can be read, replaced or deleted from a browser.
+3. The server reads the stored file, checks its size and content, extracts the text and records `ready` or `failed`. A file is `ready` only when text is stored (a database constraint).
+4. Generation and section regeneration send the text of `ready` files as data, named `doc1`, `doc2`. The instructions say it is untrusted and contain no file text.
+5. Claude lists the statements it took from files with a quotation. The server checks that the quotation is in that file. The version stores the result, and it is part of the content hash that gets approved. A matching quotation shows the words exist, not that they were read correctly.
+
+Word files: only `word/document.xml` is opened, with limits on entry count and unpacked size. PDFs: 100 pages and 30 seconds at most. No OCR.
+
+## Documents and client links
+
+- The draft preview is made on request, watermarked on every page, and never stored.
+- `claim_export` allows a final PDF only for the current, approved version whose hash matches the decision. There is at most one per version, a stored file is never written over, and a finished record cannot change. A failed attempt leaves the approval in place.
+- Downloads check the signed-in person through row-level security, compare the file's SHA-256 with the record, then redirect to a 60-second storage link.
+- A client link is a random 256-bit token, of which only the hash is kept. It lasts 30 days, can be withdrawn at once, and keeps showing the approved version it was made for.
 
 ## Why an approval cannot be reused
 

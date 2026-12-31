@@ -3,6 +3,8 @@ import { notFound } from "next/navigation";
 import { z } from "zod";
 import type { Flag } from "@/lib/generation/commitments";
 import type { Term } from "@/lib/generation/sections";
+import type { Source } from "@/lib/generation/sources";
+import type { Material } from "./materials-panel";
 import { readStoredIntake, type StoredIntake } from "@/lib/intake/stored";
 import { createUserClient } from "@/lib/supabase/server";
 import { changedItems, describeChange } from "@/lib/versions";
@@ -21,11 +23,12 @@ export async function getOwnProposal(id: string) {
   const proposal = await supabase.from("proposals").select("id, status, current_version, updated_at").eq("id", id).maybeSingle();
   if (proposal.error) throw new Error("Could not load the proposal");
   if (!proposal.data) return null;
-  const version = await supabase.from("proposal_versions").select("intake, sections, flags, commercial_terms, change_kind")
+  const version = await supabase.from("proposal_versions").select("id, intake, sections, flags, commercial_terms, sources, change_kind, content_hash")
     .eq("proposal_id", id).eq("version_number", proposal.data.current_version).single();
   if (version.error) throw new Error("Could not load the proposal version");
   return {
     ...proposal.data, ...readText(version.data), intake: readStoredIntake(version.data.intake),
+    versionId: version.data.id as string,
     // The written parts may no longer match details that were edited afterwards.
     detailsChanged: version.data.change_kind === "intake",
   };
@@ -42,14 +45,14 @@ export async function getSubmissions(id: string) {
 
 export async function getSubmittedContent(versionId: string) {
   const supabase = await createUserClient();
-  const { data, error } = await supabase.from("proposal_versions").select("intake, sections, flags, commercial_terms").eq("id", versionId).single();
+  const { data, error } = await supabase.from("proposal_versions").select("intake, sections, flags, commercial_terms, sources, content_hash").eq("id", versionId).single();
   if (error) throw new Error("Could not load the submitted version");
-  return { ...readText(data), intake: readStoredIntake(data.intake) };
+  return { ...readText(data), intake: readStoredIntake(data.intake), contentHash: data.content_hash as string };
 }
 
-function readText({ sections, flags, commercial_terms }: { sections: unknown; flags: unknown; commercial_terms: unknown }) {
+function readText({ sections, flags, commercial_terms, sources }: { sections: unknown; flags: unknown; commercial_terms: unknown; sources: unknown }) {
   const text = (sections ?? {}) as Record<string, string>;
-  return { sections: text, flags: (flags ?? []) as Flag[], terms: (commercial_terms ?? []) as Term[], hasText: Object.keys(text).length > 0 };
+  return { sections: text, flags: (flags ?? []) as Flag[], terms: (commercial_terms ?? []) as Term[], sources: (sources ?? []) as Source[], hasText: Object.keys(text).length > 0 };
 }
 
 /** The newest actions. Row-level security limits an approver to actions on submitted versions. */
@@ -77,6 +80,7 @@ export type VersionSummary = {
   sections: Record<string, string>;
   flags: Flag[];
   terms: Term[];
+  sources: Source[];
   hasText: boolean;
 };
 
@@ -96,7 +100,7 @@ export async function getVersions(id: string, isApprover: boolean) {
   if (!owned && submissions.length === 0) return null;
 
   let query = supabase.from("proposal_versions")
-    .select("id, version_number, change_kind, created_at, intake, sections, commercial_terms, flags, author:profiles(full_name)")
+    .select("id, version_number, change_kind, created_at, intake, sections, commercial_terms, flags, sources, author:profiles(full_name)")
     .eq("proposal_id", id).order("version_number", { ascending: false });
   // Row-level security already limits an approver. Asking only for submissions states it here too.
   if (!owned) query = query.in("id", submissions.map((item) => item.version_id));
@@ -122,4 +126,50 @@ export async function getVersions(id: string, isApprover: boolean) {
     };
   });
   return { current: owned?.current_version ?? null, company: owned?.company_name ?? list[0]!.intake.company_name, status: owned?.status ?? null, versions: list };
+}
+
+/** The files added to the owner's proposal that are still in use. Row-level security hides them from everyone else. */
+export async function getMaterials(id: string, sources: Source[]): Promise<Material[]> {
+  const supabase = await createUserClient();
+  const { data, error } = await supabase.from("materials").select("id, filename, file_type, size_bytes, status, error_code, char_count")
+    .eq("proposal_id", id).is("removed_at", null).order("created_at").order("id");
+  if (error) throw new Error("Could not load the supporting files");
+  return data.map((row) => ({
+    id: row.id, filename: row.filename, fileType: row.file_type, size: row.size_bytes, status: row.status,
+    errorCode: row.error_code, characters: row.char_count,
+    use: sources.some((source) => source.type === "quote" && source.material_id === row.id && source.verified) ? "quoted"
+      : sources.some((source) => source.type === "sent" && source.material_id === row.id) ? "sent" : "unused",
+  }));
+}
+
+/** Every submission and what was decided, newest first. Approvers see those sent to review. */
+export async function getDecisions(id: string) {
+  const supabase = await createUserClient();
+  const { data, error } = await supabase.from("approval_requests")
+    .select("id, version_id, status, comment, submitted_at, decided_at, approver:profiles!approval_requests_approver_id_fkey(full_name), version:proposal_versions!inner(version_number, proposal_id)")
+    .eq("version.proposal_id", id).order("submitted_at", { ascending: false });
+  if (error) throw new Error("Could not load the decisions");
+  return data.map((row) => ({
+    requestId: row.id as string, versionId: row.version_id as string, status: row.status as string, comment: row.comment as string | null,
+    decidedAt: row.decided_at as string | null,
+    approver: (row.approver as unknown as { full_name: string } | null)?.full_name ?? null,
+    version: (row.version as unknown as { version_number: number }).version_number,
+  }));
+}
+
+export async function getDocuments(id: string) {
+  const supabase = await createUserClient();
+  const [exports, links] = await Promise.all([
+    supabase.from("exports").select("id, version_id, status, created_at, version:proposal_versions(version_number)").eq("proposal_id", id).order("created_at", { ascending: false }),
+    supabase.from("client_links").select("id, export_id, created_at, expires_at, revoked_at").eq("proposal_id", id).order("created_at", { ascending: false }),
+  ]);
+  if (exports.error || links.error) throw new Error("Could not load the documents");
+  return exports.data.map((row) => ({
+    id: row.id as string, versionId: row.version_id as string, status: row.status as "generating" | "ready" | "failed",
+    version: (row.version as unknown as { version_number: number }).version_number,
+    links: links.data.filter((link) => link.export_id === row.id).map((link) => ({
+      id: link.id as string, createdAt: link.created_at as string, expiresAt: link.expires_at as string,
+      state: link.revoked_at ? "revoked" as const : Date.parse(link.expires_at) <= Date.now() ? "expired" as const : "active" as const,
+    })),
+  }));
 }

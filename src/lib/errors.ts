@@ -27,6 +27,10 @@ const messages = {
   REASON_REQUIRED: "Write a reason of at least 10 characters.",
   FLAG_NOT_OPEN: "This statement is no longer waiting for a decision. Reload the page.",
   INVALID_FLAGS: "The checks on this text could not be saved.",
+  NOT_APPROVED: "Only the current, approved version can have a final document or a new client link. Reload the page.",
+  FILE_LIMIT: "This proposal already has five files. Remove one first.",
+  FILE_TOO_LARGE: "The file is larger than 4 MB.",
+  FILE_EMPTY: "The file is empty.",
   HISTORY_IS_PERMANENT: "Saved history cannot be changed.",
 } as const;
 

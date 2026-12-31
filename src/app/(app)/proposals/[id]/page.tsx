@@ -6,6 +6,7 @@ import { formatDateTime, statusNames } from "@/lib/format";
 import { readLatestRun } from "@/lib/generation/runs";
 import { isWritten, partName, partsOf, sectionTitle } from "@/lib/generation/visible";
 import { labels, missingItems } from "@/lib/intake/validate";
+import { writeAppParts } from "@/lib/generation/sections";
 import { createUserClient } from "@/lib/supabase/server";
 import { describeChange } from "@/lib/versions";
 import { IntakeDetails } from "../intake-details";
@@ -15,7 +16,9 @@ import { GeneratePanel, GenerationProvider } from "./generate-panel";
 import { ConfirmTerm, DismissFlag } from "./review-tools";
 import { AppSectionTools, WrittenSectionTools } from "./section-tools";
 import { GenerationUsage } from "./usage";
-import { getHistory, getOwnProposal, getSubmissions, getSubmittedContent, readProposalId, type HistoryItem } from "./data";
+import { getDecisions, getDocuments, getHistory, getMaterials, getOwnProposal, getSubmissions, getSubmittedContent, readProposalId, type HistoryItem } from "./data";
+import { DecisionPanel, DocumentsPanel, SubmitPanel } from "./approval-panels";
+import { MaterialsPanel } from "./materials-panel";
 
 export const metadata: Metadata = { title: "Proposal" };
 
@@ -42,6 +45,10 @@ async function OwnerView({ user, proposal, saved, restoredFrom }: OwnerProps) {
   const needed = [...required, ...missingItems(intake, "generate")].map((name) => labels[name as "client_name"]);
   const missing = missingItems(intake, "submit").map((item) => (item === "price" ? labels.price_type : labels[item]));
   const ids = { userId: user.id, proposalId: id };
+  const [materials, decisions, documents] = await Promise.all([getMaterials(id, proposal.sources), getDecisions(id), getDocuments(id)]);
+  const decision = decisions.find((item) => item.versionId === proposal.versionId);
+  const approved = status === "approved" ? { versionId: proposal.versionId, version: current_version } : null;
+  const recorded = writeAppParts(intake);
   return (
     // A new key after every change, so the controls start from what the server now holds.
     <GenerationProvider key={`${current_version}-${latest?.id}-${latest?.status}`} {...ids} version={current_version} latest={latest}
@@ -54,10 +61,14 @@ async function OwnerView({ user, proposal, saved, restoredFrom }: OwnerProps) {
       )}
       <Heading company={intake.company_name} client={intake.client_name} status={status} version={current_version} date={`Updated ${formatDateTime(proposal.updated_at)}`}>
         <div className="flex flex-wrap items-center gap-3">
+          {proposal.hasText && <a href={`/proposals/${id}/versions/${current_version}/draft`} target="_blank" rel="noopener" className="rounded-md border border-stone-300 bg-white px-4 py-2 hover:bg-stone-100">Preview draft PDF</a>}
           <Link href={`/proposals/${id}/versions`} className="rounded-md border border-stone-300 bg-white px-4 py-2 hover:bg-stone-100">Version history</Link>
           <Link href={`/proposals/${id}/edit`} className="rounded-md bg-teal-800 px-4 py-2 font-medium text-white hover:bg-teal-900">Edit</Link>
         </div>
       </Heading>
+      <DecisionNotice status={status} decision={decision} />
+      <DocumentsPanel proposalId={id} documents={documents} approved={approved} isOwner currentApprovedVersion={approved?.version ?? null} />
+      {canGenerate && <MaterialsPanel proposalId={id} materials={materials} />}
       {canGenerate && (
         <GeneratePanel missing={needed} hasText={proposal.hasText} unknown={latest === undefined} />
       )}
@@ -68,7 +79,7 @@ async function OwnerView({ user, proposal, saved, restoredFrom }: OwnerProps) {
       )}
       {proposal.hasText && <TermsCard terms={proposal.terms} tools={canGenerate ? (term, name) => <ConfirmTerm {...ids} term={term} name={name} /> : undefined} />}
       {proposal.hasText && (
-        <ProposalText sections={proposal.sections} flags={proposal.flags}
+        <ProposalText sections={proposal.sections} flags={proposal.flags} sources={proposal.sources}
           flagTools={canGenerate ? (flag) => <DismissFlag {...ids} flagId={flag.id} text={flag.text} /> : undefined}
           sectionTools={canGenerate ? (section, text) => (isWritten(section)
             ? <WrittenSectionTools {...ids} section={section} texts={Object.fromEntries(partsOf(section).map((part) => [part, proposal.sections[part] ?? ""]))}>{text}</WrittenSectionTools>
@@ -83,6 +94,11 @@ async function OwnerView({ user, proposal, saved, restoredFrom }: OwnerProps) {
           </p>
         </section>
       )}
+      {canGenerate && status === "ready_for_review" && (
+        <SubmitPanel proposalId={id} versionId={proposal.versionId} terms={proposal.terms.map((term) => ({
+          id: term.id, label: term.type === "price" ? `the price. ${recorded.pricing}` : `the timeline. ${recorded.timeline}`,
+        }))} />
+      )}
       <IntakeDetails intake={intake} />
       {canGenerate && <GenerationUsage id={id} />}
       <History id={id} />
@@ -95,11 +111,16 @@ async function ApproverView({ id, version }: { id: string; version: number }) {
   const submissions = await getSubmissions(id);
   const shown = submissions.find((item) => item.version_number === version) ?? submissions[0];
   if (!shown) notFound();
-  const { intake, sections, flags, terms, hasText } = await getSubmittedContent(shown.version_id);
+  const { intake, sections, flags, terms, sources, hasText, contentHash } = await getSubmittedContent(shown.version_id);
+  const [decisions, documents] = await Promise.all([getDecisions(id), getDocuments(id)]);
+  const decision = decisions.find((item) => item.versionId === shown.version_id);
   return (
     <div className="space-y-6">
       <Heading company={intake.company_name} client={intake.client_name} status={shown.status} version={shown.version_number} date={`Submitted ${formatDateTime(shown.submitted_at)}`}>
-        <Link href={`/proposals/${id}/versions`} className="rounded-md border border-stone-300 bg-white px-4 py-2 hover:bg-stone-100">Submitted versions</Link>
+        <div className="flex flex-wrap items-center gap-3">
+          <a href={`/proposals/${id}/versions/${shown.version_number}/draft`} target="_blank" rel="noopener" className="rounded-md border border-stone-300 bg-white px-4 py-2 hover:bg-stone-100">Preview draft PDF</a>
+          <Link href={`/proposals/${id}/versions`} className="rounded-md border border-stone-300 bg-white px-4 py-2 hover:bg-stone-100">Submitted versions</Link>
+        </div>
       </Heading>
       {shown.status === "superseded" && (
         <p className="rounded-md border border-amber-300 bg-amber-50 px-4 py-3 text-amber-950">
@@ -116,11 +137,35 @@ async function ApproverView({ id, version }: { id: string; version: number }) {
           ))}
         </nav>
       )}
+      <DecisionNotice status={shown.status} decision={decision} />
+      <DocumentsPanel proposalId={id} documents={documents.filter((item) => item.versionId === shown.version_id)} isOwner={false}
+        approved={shown.status === "approved" ? { versionId: shown.version_id, version: shown.version_number } : null}
+        currentApprovedVersion={shown.status === "approved" ? shown.version_number : null} />
       {hasText && <TermsCard terms={terms} />}
-      {hasText && <ProposalText sections={sections} flags={flags} />}
+      {hasText && <ProposalText sections={sections} flags={flags} sources={sources} />}
       <IntakeDetails intake={intake} />
+      {shown.status === "pending" && (
+        <DecisionPanel requestId={shown.request_id} versionId={shown.version_id} contentHash={contentHash} version={shown.version_number} />
+      )}
       <History id={id} />
     </div>
+  );
+}
+
+function DecisionNotice({ status, decision }: { status: string; decision?: Awaited<ReturnType<typeof getDecisions>>[number] }) {
+  if (status === "pending_approval") {
+    return <p className="rounded-md border border-stone-300 bg-white px-4 py-3">Waiting for an approver. Changing the proposal withdraws this submission.</p>;
+  }
+  if (!decision || (decision.status !== "approved" && decision.status !== "rejected")) return null;
+  const rejected = decision.status === "rejected";
+  return (
+    <section aria-label="Decision" className={`rounded-md border px-4 py-3 ${rejected ? "border-red-300 bg-red-50" : "border-teal-300 bg-teal-50"}`}>
+      <p className="font-medium">
+        Version {decision.version} {rejected ? "rejected" : "approved"} by {decision.approver ?? "an approver"}{decision.decidedAt && `, ${formatDateTime(decision.decidedAt)}`}
+      </p>
+      {decision.comment && <p className="mt-1 whitespace-pre-wrap wrap-anywhere">“{decision.comment}”</p>}
+      {rejected && status === "rejected" && <p className="mt-1 text-sm">Correct the proposal, then submit the new version.</p>}
+    </section>
   );
 }
 
@@ -164,6 +209,13 @@ function describe({ action, details }: HistoryItem): string {
     case "generation.expired": return "Text generation was interrupted. Nothing was changed";
     case "generation.discarded": return "Generated text was discarded, because the proposal was edited first";
     case "generation.late_result": return "A late generation result was ignored";
+    case "material.read": return `File read: ${details.filename}`;
+    case "material.failed": return `File could not be read: ${details.filename}`;
+    case "material.removed": return `File removed: ${details.filename}`;
+    case "document.created": return `${version}: final PDF created`;
+    case "document.failed": return `${version}: making the final PDF failed. The approval is kept`;
+    case "client_link.created": return `${version}: client link created`;
+    case "client_link.revoked": return "Client link withdrawn";
     default: return action;
   }
 }
