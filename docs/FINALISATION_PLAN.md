@@ -13,6 +13,7 @@ Live application: <https://koya-proposal-app-murex.vercel.app> · Source: <https
 | Production and Preview environment variables (names in `DEPLOYMENT.md`) | Done |
 | `phase-3` merged and deployed | Done |
 | Resend webhook and daily task configured | Done |
+| Safeguards and migration 0010 released (`bd9718b`); see `DEPLOYMENT.md`, section 13 | Done, 1 January |
 | Client-link fix for T95 merged (`a1ac2de`), deployed, and old links withdrawn | Done, 31 December |
 | Diagnostic log and reviewer documentation released (`8d5da61`) | Done, 1 January |
 | Repository made public | Done, 1 January |

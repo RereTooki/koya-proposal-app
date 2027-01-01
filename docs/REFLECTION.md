@@ -49,7 +49,7 @@ Some things held up and one stays open. Permanent versions, price and timeline w
 - **State changes deserve a pause.** Approving, sending and sharing now ask first, and an approval given by mistake can be withdrawn until the client has been emailed.
 - **Rules have limits.** Patterns miss unusual wording, so the design still depends on people reading.
 
-Starting again, I would ask these questions at the beginning and design the checks with the data model, not add them after the demonstrations. These safeguards are tested in the test environment and **were not part of my Production demonstrations**; they are not yet deployed.
+Starting again, I would ask these questions at the beginning and design the checks with the data model, not add them after the demonstrations. These safeguards were tested in the test environment and then deployed. They **were not part of my Production demonstrations**. I made one real generation afterwards: it worked first time, but on reading it I found two things I had not asked for, about entering phone and WhatsApp orders and about a later formal agreement. The checks flagged neither, which is why a person still has to read every proposal. One run cannot show that every reply will be accurate.
 
 ## 4. What edge cases did you account for, and how?
 
@@ -82,6 +82,6 @@ The application uses **Claude Sonnet 5.6** (`claude-sonnet-5-6`).
 - **Task complexity:** medium. Code controls the riskiest values, so the model mainly has to write clearly and follow instructions.
 - **Quality:** in a small number of real runs, price and timeline stayed as recorded, a private note did not appear, and planted instructions were ignored. One regenerated section listed more deliverables than before, so a person still reads every section.
 - **Latency:** in testing, a whole proposal took about 5 to 9 seconds and one section about 3 seconds. In the Production demonstrations a whole proposal took 8 to 15 seconds, longest with a supporting file.
-- **Cost:** about $0.007 to $0.031 for a whole proposal (the higher figures with a supporting file, in Production) and under $0.005 for a section, calculated from the API's token counts. The application and its live tests recorded about $0.08 of real usage up to 31 December, and the demonstrations added about $0.07. This is not the total account spend in the Anthropic Console, which was not checked.
+- **Cost:** about $0.007 to $0.031 for a whole proposal (the higher figures with a supporting file, in Production) and under $0.005 for a section, calculated from the API's token counts. The application and its live tests recorded about $0.08 of real usage up to 31 December, and the demonstrations added about $0.07. One generation after the release took 5.6 seconds and cost $0.0104. This is not the total account spend in the Anthropic Console, which was not checked.
 
 **Trade-off:** Sonnet costs far more than Haiku, but at a few cents a proposal at most we chose dependable writing over saving a fraction of that, while Opus's higher price was not justified for this task. Haiku and Opus were weighed on published price and expected fit only; the same cases were not run through them. So this is a reasoned choice and not a side-by-side comparison.

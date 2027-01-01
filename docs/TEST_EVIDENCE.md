@@ -11,16 +11,16 @@ This is the single master record for every planned test. Expected results were w
 
 ## Position on 1 January 2027
 
-Two separate sets of evidence are kept here. The automated totals are not part of the 125. There are two versions of the application, and their results are not mixed.
+Two separate sets of evidence are kept here. The automated totals are not part of the 125. There are two releases of the application, and their results are not mixed. The second was deployed on 1 January (commit `bd9718b`); see [Production verification](#production-verification-of-the-safeguards-1-january-2027), which is separate from the test-environment results.
 
-| Evidence | Version on Production | Current code, **not deployed** |
+| Evidence | Earlier release (used for the demonstrations) | Current release, tested in the test environment before deployment |
 |---|---|---|
 | Acceptance tests (the tables below) | 125 rows, all Passed | Not rerun one by one |
 | Automated unit tests | 322 of 322 passed | 451 of 451 passed |
 | Automated database and integration tests | 180 of 180 passed | 244 of 244 in a full run, with the qualification below |
 | Automated browser suite, last complete run | Not passed: 105 passed, 3 failed, 2 left out (F54) | 116 passed, 0 failed; the 2 run alone passed |
 
-The current code is described in [Additional reliability and business-safety safeguards](#additional-reliability-and-business-safety-safeguards-1-january-2027-not-deployed).
+The current release is described in [Additional reliability and business-safety safeguards](#additional-reliability-and-business-safety-safeguards-1-january-2027-test-environment).
 
 Notes inside rows and in the run history are dated. Words such as "not deployed" or "waits for" describe that date, not today. The client-link fix (F51, T95) is deployed. Results restored for T130 to T139 (F53) were not rerun.
 
@@ -203,7 +203,7 @@ Live use of the deployed application with fictional clients. This is extra evide
 
 The log's events for these actions carried outcomes and codes. This summary was copied from it; the log itself is not kept in the repository.
 
-## Check on call details, 1 January 2027 (not deployed)
+## Check on call details, 1 January 2027 (test environment)
 
 Added after the Production demonstrations, which ran without it. It adds no acceptance row and changes none. Until then, one word or gibberish in the needs and scope could start a paid generation; only blanks were refused.
 
@@ -233,11 +233,28 @@ Added after the Production demonstrations, which ran without it. It adds no acce
 
 Older test texts such as "Orders are missed." were lengthened, and files made of one repeated letter were replaced with sentences. The rule was not loosened for them.
 
-## Additional reliability and business-safety safeguards, 1 January 2027 (not deployed)
+## Production verification of the safeguards, 1 January 2027
+
+Done after deploying commit `bd9718b` with migration `0010`. It adds no acceptance row. No automated test suite was run against Production.
+
+| Check | Result |
+|---|---|
+| Record backup, then migration `0010` | Applied and recorded; schema matched the test project; row-level security on every table; record counts unchanged |
+| `verify-live.mjs` | 10 of 10 |
+| Existing records | 4 accounts; Greenfield Clinics approved and Delivered; Harbourline Foods rejected with its comment; version histories present |
+| Stored PDFs | Five matched their fingerprints; the Greenfield download matched the sample |
+| Signed-in screens (salesperson) | Dashboard, proposals, version history and new-proposal form loaded; client-link confirmation shown and cancelled |
+| One real generation, fictional client | `claude-sonnet-5-6`, first attempt, 5.6 seconds, 1,205 input and 799 output tokens, $0.0104; saved as version 2 |
+| Reading the result | Order problem, scope, exclusions, price and timeline accurate; no invented price, date or guarantee. **Two unrequested additions:** how phone and WhatsApp orders would be entered, and a later formal agreement. The automatic checks raised no flag |
+| Submission | Correctly blocked: price and timeline unconfirmed; status Needs clarification; not submitted |
+
+Not verified on Production: refusal of poor input, file comparison, approval withdrawal, approval and rejection dialogs, email and the approver's screens. One successful generation does not establish that all possible replies will be accurate.
+
+## Additional reliability and business-safety safeguards, 1 January 2027 (test environment)
 
 Built after the instructor's review. It adds no acceptance row and changes none.
 
-**Setting:** this computer, the Supabase **test** project with migration `0010` applied, and stand-ins for Claude and Resend. No call to Anthropic or Resend, no real email, and nothing on Production. The real Claude has not been run with the new instructions.
+**Setting:** this computer, the Supabase **test** project with migration `0010` applied, and stand-ins for Claude and Resend. No call to Anthropic or Resend, no real email, and nothing on Production. When this was written, the real Claude had not been run with the new instructions; one Production run followed (above).
 
 | Safeguard | Main tests | Result |
 |---|---|---|

@@ -15,7 +15,7 @@ Writing proposals by hand after sales calls is slow and uneven, and a wrong pric
 ## Features and roles
 
 - Call-detail intake with validation, and up to five supporting files (PDF, Word, text, Markdown)
-- Checks before any paid request, comparison of the files with the call details, and a confirmation before each step that matters (see below; not yet live)
+- Checks before any paid request, comparison of the files with the call details, and a confirmation before each step that matters (see below)
 - Claude writes the prose; the app writes price and timeline from the recorded values
 - Editing, regenerating one section, version history and restore
 - Checks that flag unrecorded prices, dates and promises
@@ -26,11 +26,16 @@ Writing proposals by hand after sales calls is slow and uneven, and a wrong pric
 | Role | Can |
 |---|---|
 | Salesperson | Create, edit, submit and deliver their own proposals |
-| Approver | Read submitted versions and approve or reject them, never their own work. Withdraw an approval that has not been emailed (new, not yet live) |
+| Approver | Read submitted versions and approve or reject them, never their own work. Withdraw an approval that has not been emailed |
 
 ## Additional reliability and business-safety improvements
 
-Added on 1 January 2027 after the instructor's review. **These safeguards are implemented in the current code and were tested in a dedicated test environment. They are not yet deployed to the live application.** The updated application and migration `0010_checks_and_withdrawal.sql` must be deployed together.
+Added on 1 January 2027 after the instructor's review. **They are deployed to Production** (commit `bd9718b`, with migration `0010_checks_and_withdrawal.sql`). They were tested in a dedicated test environment first. Production was then checked more narrowly:
+
+- One real generation (`claude-sonnet-5-6`) succeeded on the first attempt in 5.6 seconds for $0.0104. It is saved as version 2 of a fictional proposal, not submitted, with status **Needs clarification** because its price and timeline are unconfirmed.
+- A person reading it found two unrequested wording additions, about entering phone and WhatsApp orders and about a later formal agreement. The automatic checks did not flag them.
+- Refusal of poor input was not re-checked in Production, and one successful generation does not show that every reply will be accurate.
+- The demonstrations and the sample proposal were made before these safeguards.
 
 | Area | What it does |
 |---|---|
@@ -210,13 +215,13 @@ One Next.js application on Vercel. Supabase provides sign-in, Postgres and priva
 
 Vercel builds `main` for production, so **a push to `main` deploys**. Other branches become private previews that use the test database. Database changes are applied separately. See [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md).
 
-Migration `0010` is applied to the test database only. Do not deploy this code to Production without it, and do not apply it without this code: section 13 of the deployment guide gives the order.
+Migration `0010` is applied to the test and Production databases. Section 13 of the deployment guide records how it was released.
 
 ## Security
 
 - No secret belongs in GitHub. Never commit or share `.env.local`, `.env.live.local`, keys or database passwords.
 - The database and server enforce who may submit, approve, withdraw and send; the browser is not trusted.
-- Cost controls: one awaited request per generation, 10 an hour per person, 100 and $5 a day for the team, and (not yet live) the input check before any of them is used.
+- Cost controls: one awaited request per generation, 10 an hour per person, 100 and $5 a day for the team, and the input check before any of them is used.
 - Run it locally with a **test** project only, never with production settings.
 - Salesperson and approver are separate accounts with separate rights.
 

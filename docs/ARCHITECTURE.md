@@ -1,6 +1,6 @@
 # Architecture
 
-One Next.js application on Vercel. Supabase provides sign-in, the database and private file storage. Claude drafts content. Resend sends email. The application is deployed at <https://koya-proposal-app-murex.vercel.app>. **The section [Safeguards not yet deployed](#safeguards-not-yet-deployed) describes newer code that is not live.** The source is public at <https://github.com/RereTooki/koya-proposal-app>; secrets live only in Vercel and in ignored local files.
+One Next.js application on Vercel. Supabase provides sign-in, the database and private file storage. Claude drafts content. Resend sends email. The application is deployed at <https://koya-proposal-app-murex.vercel.app>. The section [Safeguards added after review](#safeguards-added-after-review) describes the additions released on 1 January 2027. The source is public at <https://github.com/RereTooki/koya-proposal-app>; secrets live only in Vercel and in ignored local files.
 
 ## Who can do what
 
@@ -226,9 +226,9 @@ PDF export and client links never depend on email. Resend's official Node.js SDK
 
 **Limits.** 10 emails a user an hour and 90 a day for the team, under Resend Free's 100 a day and 3,000 a month.
 
-## Safeguards not yet deployed
+## Safeguards added after review
 
-Implemented and tested against the test database on 1 January 2027. Production runs the earlier release. Migration `0010_checks_and_withdrawal.sql` and this code must be released together.
+Tested against the test database, then deployed to Production on 1 January 2027 (commit `bd9718b`, migration `0010_checks_and_withdrawal.sql`). The demonstrations predate them. What was checked on Production is in `TEST_EVIDENCE.md`.
 
 **Validation** (`src/lib/intake/`). The browser and server share the rules; the server decides.
 

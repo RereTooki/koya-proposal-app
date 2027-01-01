@@ -35,7 +35,7 @@ There are no saved screenshots of the Production approval, rejection or Delivere
 
 | Difference | What I used |
 |---|---|
-| `docs/PROJECT_STATUS.md` still says the last commit and push are not done, but commit `3263dd4` is on `main` | Nothing in the slides depends on it. Updating that file is optional |
+| The safeguards were deployed after the slides were made (commit `bd9718b`) | The slides show the demonstrations, which predate them. The speaker script's note covers this |
 | `docs/DEMO_SCRIPT.md` is a 6-minute video script with a different order | The new speaker script is for the 5-minute presentation. Do not mix them |
 | The 125 acceptance tests are all Passed, but the last full browser run had 3 failures and 2 left out | Both are on slide 4, as separate sets. Do not say "all tests pass" |
 

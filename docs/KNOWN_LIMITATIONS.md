@@ -2,9 +2,15 @@
 
 Position on 1 January 2027. `TEST_EVIDENCE.md` has the detail behind each statement.
 
-## Production does not have the latest safeguards
+## The safeguards are live, but only partly verified there
 
-The live application is the earlier release. It has none of the input check, file comparison, timeline and price warnings, confirmation dialogs or approval withdrawal. They are implemented and tested against the test database only. Migration `0010` is not on Production, and it must be released together with the new code.
+The input check, file comparison, timeline and price warnings, confirmation dialogs and approval withdrawal are deployed to Production (commit `bd9718b`, migration `0010`). Their detailed testing was done against the test database with stand-ins.
+
+- The demonstrations and the sample proposal were made before these safeguards.
+- One real generation was made on Production. A person found two unrequested wording additions, about entering phone and WhatsApp orders and about a later formal agreement. The automatic checks did not flag them.
+- That proposal is unsubmitted (Needs clarification): price and timeline are unconfirmed, so submission was correctly blocked.
+- Refusal of poor input was not re-checked on Production. Nor were file comparison or approval withdrawal.
+- One successful generation does not establish that all possible replies will be accurate.
 
 ## What has been tested live, and what has not
 
@@ -13,7 +19,7 @@ The live application is the earlier release. It has none of the input check, fil
 | Email | One send from a local copy and three from the deployed app, including Resend's `delivered@resend.dev` and `bounced@resend.dev` test addresses | Refusals, lost replies, retries, quota limits |
 | Webhooks | `sent`, `delivered` and `bounced` on the deployed app | Delayed, failed, complained, suppressed, repeated, out-of-order and forged events |
 | PDF and files on Vercel | One supporting file read and PDFs made on the deployed app | PDF, storage and file failures; the other file types and limits |
-| Claude | A small number of real runs, including one with supporting files | Timeouts, rate limits, refusals, malformed replies, spending limits |
+| Claude | A small number of real runs, including one with supporting files, and one after the release of the safeguards (no files) | Timeouts, rate limits, refusals, malformed replies, spending limits |
 | Client links | Opened and withdrawn on a local copy, a Preview and Production | Expiry, which was tested by moving the date in a test database |
 | Daily task | Run by hand through Vercel on 31 December; a successful call recorded on 1 January at 03:48:50 UTC | Whether the timer or a manual Run started that call, so an unattended run is not proven |
 | Diagnostic log | Start-up and the events of the 1 January demonstrations, in Vercel's logs | Events that did not happen that day, checked on a local run only |
@@ -43,7 +49,7 @@ The live application is the earlier release. It has none of the input check, fil
 
 ## Check on call details before generating
 
-Added on 1 January after the Production demonstrations. It is **not deployed yet**, so until it is, the live app refuses only blank needs or scope.
+Added on 1 January after the Production demonstrations. It is live. Its refusals were tested in the test environment and not re-checked on Production.
 
 - It is a quality gate, not proof of meaning. It counts words and looks for repetition and keyboard mashing. Real words in a senseless order, or invented words that look real, still pass and would be paid for.
 - It can refuse genuine text: needs under 5 words ("Orders are missed."), a two-word scope ("Booking portal"), or several unusual strings together. The message says what to add. The draft is kept.
@@ -52,7 +58,7 @@ Added on 1 January after the Production demonstrations. It is **not deployed yet
 - The rule is in the application's server code, not in the database. The database itself still refuses only blanks, and only the server's secret key can reach that function.
 - The spending and hourly limits remain the last protection.
 
-## File comparison and other safeguards (not deployed)
+## File comparison and other safeguards
 
 - Conflict detection is not meaning. The rules compare values that sit beside words such as "budget" or "deadline", and a fixed list of kinds of work. Differences worded another way are missed, and a sentence can be flagged wrongly. Claude's report may catch more, but it can be wrong or silent.
 - A timeline given as a length is not compared with a date in a file.
@@ -61,7 +67,7 @@ Added on 1 January after the Production demonstrations. It is **not deployed yet
 - The email typing-mistake list covers a few common domains only.
 - Proposals saved before these rules may need **Update the checks** before submission.
 - Withdrawal is impossible once an email was sent or its outcome is unknown, and a link or PDF already opened cannot be taken back. A withdrawn version needs a new version.
-- The new instructions to Claude and the new reply format have been tested only with the stand-in.
+- The new instructions to Claude and the new reply format have had one real run, with no supporting file, so a disagreement reported by real Claude has not been seen.
 
 ## Accounts and operation
 
@@ -81,6 +87,6 @@ Added on 1 January after the Production demonstrations. It is **not deployed yet
 
 ## Tests and local setup
 
-- The deployed version's last complete browser run had 105 passed, 3 failed and 2 left out (F54). The current code had one complete run with 116 passed and 0 failed, after the time limits were raised; the suite is still sensitive to a slow computer or network. The 125 acceptance rows are a separate record.
+- The earlier release's last complete browser run had 105 passed, 3 failed and 2 left out (F54). The current code had one complete run with 116 passed and 0 failed, after the time limits were raised; the suite is still sensitive to a slow computer or network. The 125 acceptance rows are a separate record.
 - The full 244 database tests were not rerun after the final edits; the one affected file was (10 of 10).
 - The README's setup steps have not been followed from start to finish against a brand-new Supabase project.

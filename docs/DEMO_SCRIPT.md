@@ -2,16 +2,16 @@
 
 Not yet recorded. This walks through the two finished demonstrations, so it changes nothing on <https://koya-proposal-app-murex.vercel.app>.
 
-**What is live and what is not.** This script shows only the release on Production, which is what the demonstrations used. Newer safeguards (input quality, file conflicts, price and timeline warnings, confirmation dialogs, approval withdrawal) are implemented and tested but **not deployed**: do not show or describe them as part of the live app. If you mention them, use the closing line below.
+**What the demonstrations show.** Greenfield and Harbourline were made before the newer safeguards (input quality, file conflicts, price and timeline warnings, confirmation dialogs, approval withdrawal). Those are now live, but do not say these two records went through them.
 
 ## Before recording
 - Turn on Do Not Disturb; silence and turn over the phone.
 - Close email, password manager, chat, Vercel, Supabase, Resend and any `.env` file. Hide the bookmarks bar.
 - Your salesperson account in a normal window and the approver in a private window, **both already signed in**. Never show the sign-in form filled in.
 - Open tabs in advance: Greenfield (salesperson), Greenfield (approver), Harbourline (salesperson), and the sample PDF.
-- Do not open the older "Deployment check" proposal, and keep the dashboard list off screen if it shows it.
+- Do not open the older "Deployment check" proposal, and the **Verification Record Bakery Ltd (fictional)** one, and keep the dashboard list off screen if it shows them.
 
-**Do not press** Save, Edit, Regenerate, Generate, Confirm, Submit, Approve, Reject, Create client link or Send to client on the finished proposals. They are records now.
+**Do not press** Save, Edit, Regenerate, Generate, Confirm, Submit, Approve, Reject, Create client link, Send to client or Withdraw on the finished proposals. They are records now.
 
 ## Script
 Say each line only when the thing is on screen.
@@ -31,7 +31,7 @@ Say each line only when the thing is on screen.
 | 4:20 | Harbourline: red rejection box and History | "This one was rejected. The salesperson sees why, and nothing could be sent." |
 | 4:55 | Greenfield's History | "Who did what, and when." |
 | 5:20 | Stay | "One security lesson: client link tokens once appeared in the hosting logs. I moved them to a part of the address that browsers never send, and withdrew the old links. One limit: the checks find patterns, not truth, so a person must still read every proposal." |
-| 5:50 | Stay | Optional: "After review I also built checks for weak input, conflicting files and unusual prices, and confirmations before decisions. They are tested in my test environment and not yet live." |
+| 5:50 | Stay | Optional: "After review I also built checks for weak input, conflicting files and unusual prices, and confirmations before decisions. They are live now; these two demonstrations were made before them." |
 | 6:05 | End | "Thank you." |
 
 If a screen does not show what a line says, skip the line. Before the rejection line, check that the comment and the driver app make sense together.

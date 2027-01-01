@@ -2,7 +2,7 @@
 
 How to create the two demonstration proposals on <https://koya-proposal-app-murex.vercel.app>. **Both proposals were completed on 1 January 2027; do not repeat these steps.** Sections A to F are the plan as prepared. The outcomes are below and in section G. The video is now a walkthrough of the finished records ([DEMO_SCRIPT.md](DEMO_SCRIPT.md)).
 
-> **About newer safeguards.** These demonstrations ran on the release then on Production, which is still live. It had no confirmation dialogs, file comparison, price or timeline warnings or approval withdrawal. Those were built afterwards, are tested in the test environment only and are not deployed. The Greenfield Clinics PDF below remains the official sample and was not regenerated. The steps here would differ on the newer version.
+> **About newer safeguards.** These demonstrations ran on the earlier release. It had no confirmation dialogs, file comparison, price or timeline warnings or approval withdrawal. Those were built afterwards and deployed later on 1 January (commit `bd9718b`). The Greenfield Clinics PDF below remains the official sample and was not regenerated. The steps here would differ on the newer version.
 
 ## Outcomes
 

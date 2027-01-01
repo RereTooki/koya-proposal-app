@@ -2,7 +2,7 @@
 
 **Total: 4:50.** Slides 2:30, live demo and closing 2:20. Say the quoted words. Everything else is for you.
 
-**Note added after the testing of the new safeguards.** The slides and answers below describe the release on Production, and their figures (125 acceptance, 322 unit, 180 database; browser 105 passed, 3 failed) are that release's. The newer code, not deployed, has 451 unit, 244 database and 116 browser tests passing. Never present its features as live.
+**Note added after the release of the new safeguards.** The slides and demonstrations describe the earlier release, and their figures (125 acceptance, 322 unit, 180 database; browser 105 passed, 3 failed) are that release's. The safeguards are now live (451 unit, 244 database and 116 browser tests passed in the test environment; one real Production generation). Do not say the Greenfield or Harbourline records went through them. Do not open the fictional Verification Record proposal.
 
 ## Set up before you start
 
@@ -205,7 +205,7 @@ Never say a step worked if it did not appear on screen.
 | Question | Short answer |
 |---|---|
 | Did a real client receive it? | "No. It went to Resend's test address. Both clients are fictional." |
-| Do all your tests pass? | "For the live release, the 125 acceptance tests, 322 unit tests and 180 database tests are recorded as passed, and its last full browser run had 105 passed, 3 failed and 2 left out. My newer code, not yet deployed, passes 451 unit, 244 database and 116 browser tests; the database run was before my last small edits." |
+| Do all your tests pass? | "For the release I demonstrated, the 125 acceptance tests, 322 unit tests and 180 database tests are recorded as passed, and its last full browser run had 105 passed, 3 failed and 2 left out. The safeguards I added since are now live; before deploying, 451 unit, 244 database and 116 browser tests passed in my test environment, and the database run was before my last small edits. On Production I checked less: existing records and one real generation." |
 | Why Claude Sonnet 5.6? | "It was a good fit for clear business writing at a few cents a proposal at most. I did not run a side-by-side test against other models." |
 | Can the check miss a bad promise? | "Yes. It looks for patterns. That is why a person reads it, and a second person approves it." |
 | How did you fix the link problem? | "The token is now in a part of the address that browsers do not send to the server, so request logs cannot record it." |

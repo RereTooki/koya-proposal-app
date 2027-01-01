@@ -19,6 +19,6 @@ What could go wrong, what stops it, and what remains. Test IDs refer to `TEST_EV
 | Secrets or personal data exposed by the public repository | No secret is committed; ignored `.env` files; history searched for the real secret values on 1 January | Commit author details and the course brief are public by the owner's decision |
 | Private data in the diagnostic log | Only a fixed list of fields is written, and values are checked (T95 unit tests in `tests/unit/log.test.ts`) | A new field must be added with the same care |
 | Altering history | Triggers refuse changes to versions, decisions, events and audit rows (T48, T61) | The database owner can switch triggers off |
-| (Not yet deployed) Meaningless input running up cost | Input check before a run or cost is reserved | Plausible nonsense still passes |
-| (Not yet deployed) A proposal contradicting a supporting file | File comparison, Claude's report, a blocking flag and a "files compared" tick | Differences worded another way are missed |
-| (Not yet deployed) Approving or sending by accident | Confirmation dialogs; approval withdrawal before any email | A sent email or a copy already opened cannot be recalled |
+| Meaningless input running up cost | Input check before a run or cost is reserved | Plausible nonsense still passes |
+| A proposal contradicting a supporting file | File comparison, Claude's report, a blocking flag and a "files compared" tick | Differences worded another way are missed |
+| Approving or sending by accident | Confirmation dialogs; approval withdrawal before any email | A sent email or a copy already opened cannot be recalled |

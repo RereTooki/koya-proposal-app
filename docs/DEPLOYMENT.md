@@ -97,7 +97,7 @@ Before going further, confirm all of these:
 
 ## 5. Create the tables and accounts
 
-**Migrations**, applied in order (0001 to 0010), each all-or-nothing. On the existing Production database, read section 13 first:
+**Migrations**, applied in order (0001 to 0010), each all-or-nothing. Section 13 records the release of 0010:
 
 ```powershell
 npm run db:migrate:live
@@ -239,21 +239,21 @@ Done on 31 December 2026 (F51, T95). No database change and no new setting.
 
 Rolling back to a deployment from before `a1ac2de` would bring back tokens in paths, and links made since would not open there.
 
-## 13. Pending release: safeguards and migration 0010
+## 13. Release record: safeguards and migration 0010
 
-**Not done.** Migration `0010_checks_and_withdrawal.sql` is on the test database only. The old app cannot submit once it has run, and the new app cannot submit before it has run, so release both in one sitting.
+**Done on 1 January 2027.** Production runs commit `bd9718b` (deployment `dpl_6XjKV6YnqSQ8PCreeBF9GF4o7STW`) with migration `0010_checks_and_withdrawal.sql`.
 
-**Pushing to `main` deploys.** To commit and push without releasing, first set Vercel **Project Settings > Build and Deployment** (or **Git**) **> Ignored Build Step** to **Don't build anything**. Production then stays on the earlier release. Set it back to **Automatic** when you release. This setting has not been tried on this project, so check the Deployments page after pushing: nothing new should reach Production.
+What was done, in order:
 
-When releasing:
+1. Before pushing, Vercel **Ignored Build Step** was set to **Don't build anything**. The push did not reach Production.
+2. Backed up with `npm run db:backup:live`; `npm run db:check:live` showed only `0010` pending.
+3. `npm run db:migrate:live`, then checked the schema, access rules and record counts.
+4. Set the Ignored Build Step back to **Automatic** and redeployed the latest commit (`vercel redeploy`). It reached **Ready**.
+5. `verify-live.mjs` passed 10 of 10, followed by read-only checks and one real generation (see `TEST_EVIDENCE.md`). A submission and approval were not made on the new release.
 
-1. Back up: `npm run db:backup:live`.
-2. `npm run db:check:live`. Only `0010` should be pending.
-3. Set the Ignored Build Step back to **Automatic**.
-4. `npm run db:migrate:live`, then straight away deploy `main` (push, or redeploy the latest commit).
-5. Wait for **Ready**, run `node scripts/verify-live.mjs`, and check one submission and approval.
+Between steps 3 and 4 the old app could not submit proposals, so keep that gap short in a similar release.
 
-Rolling back the app alone would leave submission broken, because the database does not roll back. Fix forward instead.
+**Pushing to `main` deploys.** Rolling the app back alone would leave submission broken, because the database does not roll back. Fix forward instead.
 
 ## 12. Release record: diagnostic log and reviewer documentation
 
