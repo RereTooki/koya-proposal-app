@@ -23,35 +23,34 @@ If an outside limit prevents a live test, the limit is explained in `TEST_EVIDEN
 
 ## Progress
 
-| Phase | State on 31 December 2026 |
-|---|---|
-| 1 to 3 | Complete on the test project. Phase 2 is deployed |
-| 4. Approval and PDF | Built and tested on the test project. Not deployed |
-| 5. Materials | Built and tested with a pretend Claude. T03, T37 and T38 not run with the real Claude. Not deployed |
-| 6. Delivery | Built; tested with a pretend Resend and one real send (T06, T88, T90). T59 and T99 wait for deployment |
-| 7. Operations and security | Built and tested on the test project. Not deployed |
-| 8. Acceptance testing | 122 of 125 tests passed. T59, T77, T99 wait for deployment |
+This is the original plan. Position on 1 January 2027; the current snapshot is `PROJECT_STATUS.md`.
 
-Phases 6 to 8 were done together on 31 December. The plan for deployment and submission is in `FINALISATION_PLAN.md`; nothing has been deployed.
+| Phase | State |
+|---|---|
+| 1 to 7 | Built, tested and deployed to production |
+| 8. Acceptance testing | 125 of 125 acceptance rows recorded as Passed. The automated browser suite has no clean complete run (F54) |
+| Submission | In progress: see below |
+
+Phases 6 to 8 were done together on 31 December. Deployment and submission are tracked in `FINALISATION_PLAN.md`.
 
 ## Finished means
 
-- [ ] All seven PRD scenarios work in the deployed application.
-- [ ] Every test in `TEST_EVIDENCE.md` has an honest recorded result.
-- [ ] Remaining failures have been investigated and explained.
-- [ ] Email is sent for real through Resend (Free plan) from the verified subdomain, with the approved PDF attached.
-- [ ] Delivery and bounce webhooks work on the deployed app.
-- [ ] Client links, expiry and revocation work.
-- [ ] The daily job is deployed and safe to run twice.
-- [ ] PRD.md, README.md and `assets/` are unchanged.
+- [x] All seven PRD scenarios are recorded as Passed in `TEST_EVIDENCE.md`, which says where each was run: some use a simulated provider.
+- [x] Every test in `TEST_EVIDENCE.md` has an honest recorded result.
+- [ ] Remaining failures have been investigated and explained. F54 is only partly explained.
+- [x] Email is sent for real through Resend (Free plan) from the verified subdomain, with the approved PDF attached.
+- [x] Delivery and bounce webhooks work on the deployed app.
+- [x] Client links and revocation work on the deployed app. Expiry was tested on the test project by moving the date.
+- [ ] The daily job is deployed and safe to run twice. Done; an unattended timer run is not yet proven.
+- [x] `PRD.md` and `assets/` are unchanged.
 
 ## Submission deliverables
 
-- [ ] Application link
-- [ ] Generated proposal sample, with a fictional client
-- [ ] Testing evidence (`TEST_EVIDENCE.md`)
-- [ ] Loom walkthrough (`DEMO_SCRIPT.md`, Phase 7)
-- [ ] Reflection sheet (`REFLECTION_NOTES.md`)
-- [ ] One-page documentation (`ONE_PAGE_DOCUMENTATION.md`, Phase 7)
+- [x] Application link
+- [ ] Generated proposal sample, with a fictional client, from production
+- [ ] Testing evidence copied into the official table
+- [ ] Loom walkthrough (`DEMO_SCRIPT.md`)
+- [ ] Reflection sheet (`REFLECTION.md`)
+- [ ] One-page documentation (`ONE_PAGE_DOCUMENTATION.md`) submitted
 
-Also required: `ARCHITECTURE.md`, `DECISIONS.md`, `SETUP.md`, `DEPLOYMENT.md` (Phase 2), `THREAT_MODEL.md` and `KNOWN_LIMITATIONS.md` (Phase 7).
+Also required, and written: `ARCHITECTURE.md`, `DECISIONS.md`, `SETUP.md`, `DEPLOYMENT.md`, `THREAT_MODEL.md` and `KNOWN_LIMITATIONS.md`.

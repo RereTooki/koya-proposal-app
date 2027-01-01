@@ -16,4 +16,6 @@ What could go wrong, what stops it, and what remains. Test IDs refer to `TEST_EV
 | Instructions hidden in notes or files steering Claude | Text is data; schema, price and promise checks; a person reviews | Claude's wording still needs reading |
 | Script or markup in any text | Shown as text only, in pages and email (T70) | |
 | Running up cost or quota | 10 generations a user an hour, 100 a day, $5 a day; 10 emails a user an hour, 90 a day | Public routes rely on Vercel's own protection |
+| Secrets or personal data exposed by the public repository | No secret is committed; ignored `.env` files; history searched for the real secret values on 1 January | Commit author details and the course brief are public by the owner's decision |
+| Private data in the diagnostic log | Only a fixed list of fields is written, and values are checked (T95 unit tests in `tests/unit/log.test.ts`) | A new field must be added with the same care |
 | Altering history | Triggers refuse changes to versions, decisions, events and audit rows (T48, T61) | The database owner can switch triggers off |

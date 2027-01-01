@@ -1,6 +1,6 @@
 # Architecture
 
-One Next.js application on Vercel. Supabase provides sign-in, the database and private file storage. Claude drafts content. Resend sends email. Everything below is built and deployed at <https://koya-proposal-app-murex.vercel.app>.
+One Next.js application on Vercel. Supabase provides sign-in, the database and private file storage. Claude drafts content. Resend sends email. Everything below is built and deployed at <https://koya-proposal-app-murex.vercel.app>. The source is public at <https://github.com/RereTooki/koya-proposal-app>; secrets live only in Vercel and in ignored local files.
 
 ## Who can do what
 
@@ -228,4 +228,4 @@ PDF export and client links never depend on email. Resend's official Node.js SDK
 
 ## Diagnostic log
 
-`src/lib/log.ts` writes one JSON line per event to the console, and outside Vercel also to `logs/app.log`. `operation()` wraps a server action or route with a request ID, outcome and duration. Only a fixed list of fields is written and string values are checked, so records, error messages and secrets are left out. A failed write never stops the work. The log is for diagnosis; `audit_events` remains the permanent business history.
+`src/lib/log.ts` writes one JSON line per event to the console, and outside Vercel also to `logs/app.log`. `operation()` wraps a server action or route with a request ID, outcome and duration. Only a fixed list of fields is written and string values are checked, so records, error messages and secrets are left out. A failed write never stops the work. The log is for diagnosis; `audit_events` remains the permanent business history. On Vercel, start-up lines have been seen in its logs; other events have been checked locally only.

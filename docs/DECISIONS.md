@@ -74,3 +74,5 @@
 | 70 | A sending-only Resend key limited to `mail.reretooki.com` | Least access | The app cannot look an email up; events and a person do that |
 | 71 | A client link's token goes after `#` and is sent in a request body; old addresses are refused, not redirected | Vercel logs every request path (F51) | Old links stop working, and the page needs JavaScript |
 | 72 | A small logger of its own: JSON lines, a fixed list of fields, a local file, and the console on Vercel | A reviewer must be able to read what a local run did; no new service or cost | Anything not on the list is missing from the log, and there is no rotation or alerting |
+| 73 | The repository is public (owner's decision, 1 Jan) | The supervisor can clone it without an invitation | Commit author details and the supplied course brief are visible to anyone; history is not rewritten |
+| 74 | Assessors get their own salesperson and approver accounts, shared privately | Approval needs two people, and the existing accounts stay as they are | Two more production accounts to look after |

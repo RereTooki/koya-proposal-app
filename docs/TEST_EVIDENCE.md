@@ -9,6 +9,19 @@ This is the single master record for every planned test. Expected results were w
 - **[Simulated]** means a provider failure was injected. **[Live]** means the real external service was used.
 - Failed attempts are never removed. They are kept in the failure log below, with the cause and fix.
 
+## Position on 1 January 2027
+
+Two separate sets of evidence are kept here. The automated totals are not part of the 125.
+
+| Evidence | Current result |
+|---|---|
+| Acceptance tests (the tables below) | 125 rows, all Passed |
+| Automated unit tests | 322 of 322 passed |
+| Automated database and storage tests | 180 of 180 passed |
+| Automated browser suite, last complete run | Not passed: 105 passed, 3 failed, 2 left out (F54) |
+
+Notes inside rows and in the run history are dated. Words such as "not deployed" or "waits for" describe that date, not today. The client-link fix (F51, T95) is deployed. Results restored for T130 to T139 (F53) were not rerun.
+
 ## PRD scenarios
 
 | Test case | Expected result | Actual result | Passed? | Notes or fix made |
@@ -353,3 +366,4 @@ Failures found while testing, including those fixed straight away.
 | 31 Dec | Sample logs | Built app, test project, stand-in Claude and Resend | One normal and one controlled failed run saved in `sample-logs/` |
 | 31 Dec | Clean copy without settings | Copy of the repository files | `npm ci`, lint, build, type check and unit tests passed |
 | 1 Jan | Release audit: browser suite with traces kept | Built app, Edge, test project | 105 passed, 3 failed (T46, T28, T29), 2 left out. See F54 |
+| 1 Jan | Release of `8d5da61` to production | Deployed app; account check by the owner | `verify-live.mjs` 10 of 10, run by the owner and again during the documentation review. 4 accounts, 2 of them approvers, public sign-up disabled. Vercel's logs showed start-up lines from the new logger; other events were not checked there |

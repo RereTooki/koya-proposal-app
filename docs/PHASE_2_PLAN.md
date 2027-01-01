@@ -1,5 +1,7 @@
 # Phase 2 plan: intake, saving, dashboard and version history
 
+> Historical plan, kept as written. All of it is built and deployed, as are the later phases it mentions. Current position: [PROJECT_STATUS.md](PROJECT_STATUS.md).
+
 Starts only after Phase 1 is saved to GitHub. Claude generation, approval screens, PDF, uploads and email remain in later phases and remain in scope.
 
 ## Work in order

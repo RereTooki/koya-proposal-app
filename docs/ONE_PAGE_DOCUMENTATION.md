@@ -1,8 +1,8 @@
 # Koya Talent proposal application
 
-**Owner:** RereTooki · **Last updated:** 31 December 2026 · **Status:** live, invite-only
+**Owner:** Rerel'Oluwa Tooki · **Last updated:** 1 January 2027 · **Status:** live, invite-only
 
-**Links:** [Application](https://koya-proposal-app-murex.vercel.app) · [Code (private repository)](https://github.com/RereTooki/koya-proposal-app) · [Sample proposal](samples/sample-proposal.pdf) · [Test evidence](TEST_EVIDENCE.md)
+**Links:** [Application](https://koya-proposal-app-murex.vercel.app) · [Source code (public)](https://github.com/RereTooki/koya-proposal-app) · [Sample proposal](samples/sample-proposal.pdf) · [Test evidence](TEST_EVIDENCE.md) · [Current status](PROJECT_STATUS.md)
 
 ## Purpose
 **For** Koya Talent's salespeople and the people who approve their work.
@@ -20,7 +20,7 @@
 ## How it works
 Call notes → AI draft → salesperson edits → approver decides → PDF → email or link → history
 
-Claude writes the introduction, solution, deliverables and next steps. Fixed rules write price and timeline and flag other prices, dates and promises in the text.
+Claude writes the introduction, solution, deliverables and next steps. Fixed rules write price and timeline and flag other prices, dates and promises in the text. Every save is a permanent version, and each proposal shows who did what and when. Salespeople see their own proposals; approvers see submitted ones.
 
 ## How to use it
 1. **Salesperson:** record the call details, add supporting files if any, and generate.
@@ -43,10 +43,10 @@ Claude writes the introduction, solution, deliverables and next steps. Fixed rul
 | Generation fails | Nothing is lost. Try again; a limit message says when |
 | Submit is disabled | Complete the listed items, confirm terms, and fix or explain flagged statements |
 | PDF fails | The approval is kept. Try again |
-| Anything else | An administrator reads the log (`README.md`, Logs) |
+| Anything else | An administrator reads the logs: `logs/app.log` for a local run, Vercel's logs for the live app |
 
 ## Assumptions
-A person reads every proposal. A different person approves it. Accounts are created by an administrator. Volumes stay within free plans (10 generations and 10 emails a person an hour).
+A person reads every proposal. A different person approves it. Accounts are created by an administrator. Delivery was tested with Resend's test addresses. Volumes stay within free plans (10 generations and 10 emails a person an hour).
 
 ## Limitations
-The checks find patterns, not truth. Scanned documents are not read. There is no password screen. Two proposals for the same client are not flagged. Free services keep logs briefly and pause when unused. Full list: [Known limitations](KNOWN_LIMITATIONS.md).
+The checks find patterns, not truth. Scanned documents are not read. There is no password screen. Two proposals for the same client are not flagged. Free services keep logs briefly and pause when unused. The automated browser tests have no clean complete run (timeouts). Full list: [Known limitations](KNOWN_LIMITATIONS.md).

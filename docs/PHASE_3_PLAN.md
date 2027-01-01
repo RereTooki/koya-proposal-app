@@ -1,5 +1,7 @@
 # Phase 3 plan: Claude-powered generation
 
+> Historical plan, kept as written. Phase 3 is merged and deployed. Current position: [PROJECT_STATUS.md](PROJECT_STATUS.md).
+
 Approved by the project owner on 31 December 2026. Work happens on the `phase-3` branch and the **test** Supabase project only.
 
 ## Approved decisions

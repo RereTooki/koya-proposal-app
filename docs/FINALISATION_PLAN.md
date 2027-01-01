@@ -1,8 +1,8 @@
 # Phases 9 and 10: deployment and submission
 
-Deadline: Friday 1 January 2027, 11:59 PM Africa/Lagos. Position on 31 December 2026.
+Deadline: Friday 1 January 2027, 11:59 PM Africa/Lagos. Position on 1 January 2027; the full snapshot is in `PROJECT_STATUS.md`.
 
-Live application: <https://koya-proposal-app-murex.vercel.app>
+Live application: <https://koya-proposal-app-murex.vercel.app> · Source: <https://github.com/RereTooki/koya-proposal-app>
 
 ## A. Deployment: done
 
@@ -13,30 +13,33 @@ Live application: <https://koya-proposal-app-murex.vercel.app>
 | Production and Preview environment variables (names in `DEPLOYMENT.md`) | Done |
 | `phase-3` merged and deployed | Done |
 | Resend webhook and daily task configured | Done |
-| Client-link fix for T95 merged (`a1ac2de`), deployed, and old links withdrawn | Done |
-| `verify-live.mjs` on the deployed site | Done: 10 of 10 |
+| Client-link fix for T95 merged (`a1ac2de`), deployed, and old links withdrawn | Done, 31 December |
+| Diagnostic log and reviewer documentation released (`8d5da61`) | Done, 1 January |
+| Repository made public | Done, 1 January |
+| Assessor salesperson and approver accounts provisioned | Done, 1 January |
+| `verify-live.mjs` on the deployed site | Done: 10 of 10 on 1 January |
 
-## B. Production testing: done
+## B. Production testing
 
 | Test | Result |
 |---|---|
 | T77 smoke test, both roles | Passed |
 | T99 real webhook | Passed |
 | T59 delivered and bounced test addresses | Passed |
-| T81 daily task | Passed by manual runs. The 03:00 UTC timer had not yet been seen to fire |
+| T81 daily task | Passed by manual runs. A call was also recorded on 1 January at 03:48:50 UTC; whether the timer started it is not established |
 | T95 secrets and client details in logs | Passed, after F51 was fixed |
 | T115 to T120 production checks | Passed |
 
-All results, including failures, are in `TEST_EVIDENCE.md`.
+All results, including failures, are in `TEST_EVIDENCE.md`. The automated browser suite has no clean complete run (F54).
 
 ## C. Submission
 
 | Deliverable (PRD) | Where | State |
 |---|---|---|
-| Application link | The address above | Ready. Assessor accounts still to be created by the owner; passwords are shared privately, never in the repository |
-| Proposal sample | `samples/sample-proposal.pdf` | A usable sample from the test project. A new fictional-client sample from production is planned |
-| Testing evidence | `TEST_EVIDENCE.md` | Ready. Still to be copied into the official table from the project page, which is not in this repository |
-| Loom walkthrough | `DEMO_SCRIPT.md` | Script ready. Not yet recorded |
-| Reflection sheet | `REFLECTION.md` | Written. Owner to review, and to check the official sheet's wording |
-| One-page documentation | `ONE_PAGE_DOCUMENTATION.md` | Ready |
-| Limitations | `KNOWN_LIMITATIONS.md` | Ready |
+| Application link | The address above | Ready, with assessor accounts whose credentials are shared privately |
+| Proposal sample | `samples/sample-proposal.pdf` | To do: a new fictional-client sample from production. The current file is from the test project |
+| Testing evidence | `TEST_EVIDENCE.md` | To do: copy into the official table on the project page |
+| Loom walkthrough | `DEMO_SCRIPT.md` | To do: record. The script is ready |
+| Reflection sheet | `REFLECTION.md` | To do: owner review, and completion in the official format |
+| One-page documentation | `ONE_PAGE_DOCUMENTATION.md` | Written; to be submitted |
+| Limitations | `KNOWN_LIMITATIONS.md` | Written |

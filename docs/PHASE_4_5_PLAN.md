@@ -1,5 +1,7 @@
 # Phases 4 and 5: supporting files, approval and documents
 
+> Historical plan, kept as written. The work is deployed, and the checks listed at the end were completed later. Current position: [PROJECT_STATUS.md](PROJECT_STATUS.md).
+
 Built as one batch on 31 December 2026, on branch `phase-3`, against the test Supabase project only. No email, no live Claude calls, no deployment.
 
 ## Scope

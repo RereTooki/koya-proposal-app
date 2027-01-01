@@ -39,6 +39,8 @@ Writing tests first helped: a test written for an approver seeing unsent details
 
 The evidence table taught a similar lesson. A later review found that ten test rows had been overwritten with another test's result, probably by a broad find-and-replace, although every row still said Passed. They were restored from the Git history (F53). I would check that the contents of a record are right, not only its totals.
 
+Some things held up and one stays open. Permanent versions, price and timeline written by fixed rules, and approval by a second person mean that a mistake by the model or a late edit cannot reach a client on its own. The open item is the browser test suite: its last complete run had 105 passed, 3 failed and 2 left out. The three failures ran past their time limits on slow responses from a busy test computer. I have not established why the earlier failures happened, so the suite is not recorded as passing (F54).
+
 ## 4. What edge cases did you account for, and how?
 
 The automated tests named in [TEST_EVIDENCE.md](TEST_EVIDENCE.md) cover these; most use stand-ins for Claude and Resend.

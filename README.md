@@ -3,6 +3,8 @@
 Turns discovery-call notes into a client proposal. **AI prepares it, the salesperson owns it, an authorised person approves it, and only then may the client receive it.**
 
 - **Live application:** <https://koya-proposal-app-murex.vercel.app> (invite-only)
+- **Source code:** <https://github.com/RereTooki/koya-proposal-app> (public)
+- **Current status:** [docs/PROJECT_STATUS.md](docs/PROJECT_STATUS.md)
 - **Brief:** [PRD.md](PRD.md), with reference material in [assets/](assets/). Built as Week 3 of the Koya Talent AI Automation Developer Program.
 
 ## The problem it solves
@@ -26,12 +28,12 @@ Writing proposals by hand after sales calls is slow and uneven, and a wrong pric
 
 ## Run it on your computer
 
-Use your own **test** Supabase project. You need no secret from the project owner and nothing you do can reach production.
+The repository is public, so you can clone it without an invitation. Use your own **test** Supabase project and your own keys (or the stand-in in step 6). You need no secret from the project owner, no access to the project's Supabase dashboard, and nothing you do can reach production. Signing in to the live application is separate: it needs an account that the owner provides privately.
 
 ### 1. Requirements
 
 - [Node.js](https://nodejs.org/en/download) **24** (developed with 24.24.0) and npm
-- Git, and access to this repository
+- Git
 - A free [Supabase](https://supabase.com) account
 - To generate text: an Anthropic API key (paid usage, about $0.01 a proposal), or the free stand-in in step 6
 - For browser tests only: Microsoft Edge
@@ -140,7 +142,9 @@ It names the target project and lists the migrations, accounts and proposals. On
 | `npm run test:integration` | Database and route tests | Test project, `SUPABASE_DB_URL`, `ALLOW_TEST_DATA=true` |
 | `npm run build` then `npm run test:browser` | Browser tests | The same, and Microsoft Edge |
 
-The automated tests use stand-ins for Claude and Resend. They write permanent records, so use a test project only. Results and failures are in [docs/TEST_EVIDENCE.md](docs/TEST_EVIDENCE.md). `tests/live/` calls the real Claude and costs money; it is not part of these commands.
+The automated tests use stand-ins for Claude and Resend. They write permanent records, so use a test project only.
+
+The browser tests rewrite the screenshots in `docs/screenshots/`; `git checkout -- docs/screenshots` undoes that. They have fixed time limits, and on a busy or slow computer some fail by timing out. The last complete run had 105 passed, 3 failed and 2 left out. Results and failures are in [docs/TEST_EVIDENCE.md](docs/TEST_EVIDENCE.md). `tests/live/` calls the real Claude and costs money; it is not part of these commands.
 
 ## Logs
 
@@ -165,7 +169,7 @@ A normal operation ends with `"level":"info"` and `"outcome":"ok"`. For a failur
 
 Only a fixed set of fields is written. Keys, passwords, tokens, client links, email addresses, names, notes, file contents, prompts and replies are left out. The log is a diagnostic aid; the business record is the history kept in the database. The file is not rotated, so delete it when it grows.
 
-**On Vercel** no file is written, because its disk is read-only apart from temporary space that does not last. Read the same lines in the Vercel dashboard under **Logs**, which keeps them for a short time on the free plan.
+**On Vercel** no file is written, because its disk is read-only apart from temporary space that does not last. The same lines go to the console, and the project owner reads them in the Vercel dashboard under **Logs**, which keeps them for a short time on the free plan.
 
 ## Architecture
 
@@ -191,4 +195,4 @@ Vercel builds `main` for production. Other branches become private previews that
 
 ## Other documents
 
-[One-page documentation](docs/ONE_PAGE_DOCUMENTATION.md) · [Reflection](docs/REFLECTION.md) · [Demo script](docs/DEMO_SCRIPT.md) · [Known limitations](docs/KNOWN_LIMITATIONS.md) · [Sample proposal](docs/samples/sample-proposal.pdf)
+[Project status](docs/PROJECT_STATUS.md) · [One-page documentation](docs/ONE_PAGE_DOCUMENTATION.md) · [Reflection](docs/REFLECTION.md) · [Demo script](docs/DEMO_SCRIPT.md) · [Known limitations](docs/KNOWN_LIMITATIONS.md) · [Sample proposal](docs/samples/sample-proposal.pdf)

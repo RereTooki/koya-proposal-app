@@ -4,6 +4,7 @@ Both files are unedited output of the app on a developer's computer on 31 Decemb
 
 - **Real:** the built application, its sign-in, database and file storage (the **test** Supabase project).
 - **Pretend:** Claude and Resend were local stand-in servers, so no model was called and no email was sent. Token counts and costs in these files are the stand-in's made-up figures.
+- `"mode":"production"` in the first line means the built app was running. It does not mean the production environment.
 - **Data:** fictional. Logs hold record IDs, not names, addresses or text.
 
 | File | What happens |

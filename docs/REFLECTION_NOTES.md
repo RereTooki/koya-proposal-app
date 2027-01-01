@@ -2,7 +2,7 @@
 
 Working notes, updated as the project progresses. Only real decisions and events are recorded here.
 
-**These are not the submission.** The finished answers are in [REFLECTION.md](REFLECTION.md). Some entries below are earlier notes that were not updated.
+**These are not the submission.** The finished answers are in [REFLECTION.md](REFLECTION.md). Some entries below are earlier notes, kept as written.
 
 ## 1. In a business setting, what clarifying questions would you ask when assigned this project?
 
@@ -17,17 +17,17 @@ Working notes, updated as the project progresses. Only real decisions and events
 
 ## 2. What was the most significant challenge you faced while building this application, and what was its root cause?
 
-To be chosen from real events. Candidates so far:
+Answered in [REFLECTION.md](REFLECTION.md). An early candidate:
 
 - **30 Dec, planning:** the first plan ran generation as background work after replying "accepted". Review showed this was not durable. It repeated the Week 2 mistake of treating an acknowledgement as an outcome. It is now one awaited request with a saved, expiring run.
 
 ## 3. If you were to start this project again with your current knowledge, what is the one thing you would do differently to make it more robust or efficient?
 
-To be answered from experience near the end.
+Answered in [REFLECTION.md](REFLECTION.md).
 
 ## 4. What edge cases did you account for, and how did you account for them?
 
-- **Send response lost (planned):** our database allows one active delivery per version, and a retry reuses the same Resend idempotency key.
+- **Send response lost:** our database allows one active delivery per version, and a retry reuses the same Resend idempotency key.
 
 Built so far. See `TEST_EVIDENCE.md` for which are proven.
 
@@ -63,7 +63,7 @@ Built so far. See `TEST_EVIDENCE.md` for which are proven.
 | Expected fit | Structured business writing from supplied facts | Harder reasoning than this task appears to need | Cheapest, but untested here |
 | Measured quality, cost and latency | 31 Dec, 6 synthetic cases: whole proposal 6 to 9 seconds, $0.009 to $0.013; one section about 3 seconds, under $0.005 | Not measured | Not measured |
 
-**Reasoning so far:** the task is medium complexity. Code controls the highest-risk values, such as price and timeline, so the model mainly needs to write well and follow instructions. This will be updated with measured results.
+**Reasoning so far:** the task is medium complexity. Code controls the highest-risk values, such as price and timeline, so the model mainly needs to write well and follow instructions. The measured results and the final reasoning are in [REFLECTION.md](REFLECTION.md).
 
 ### Email provider change (30 Dec)
 

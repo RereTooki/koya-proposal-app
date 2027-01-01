@@ -1,6 +1,6 @@
 # Known limitations
 
-Position on 31 December 2026. `TEST_EVIDENCE.md` has the detail behind each statement.
+Position on 1 January 2027. `TEST_EVIDENCE.md` has the detail behind each statement.
 
 ## What has been tested live, and what has not
 
@@ -11,7 +11,8 @@ Position on 31 December 2026. `TEST_EVIDENCE.md` has the detail behind each stat
 | PDF and files on Vercel | One supporting file read and PDFs made on the deployed app | PDF, storage and file failures; the other file types and limits |
 | Claude | A small number of real runs, including one with supporting files | Timeouts, rate limits, refusals, malformed replies, spending limits |
 | Client links | Opened and withdrawn on a local copy, a Preview and Production | Expiry, which was tested by moving the date in a test database |
-| Daily task | Run by hand through Vercel; one more run recorded on 1 Jan at 03:48 UTC | The log does not show whether the timer or a manual Run started it |
+| Daily task | Run by hand through Vercel on 31 December; a successful call recorded on 1 January at 03:48:50 UTC | Whether the timer or a manual Run started that call, so an unattended run is not proven |
+| Diagnostic log | Start-up lines in Vercel's logs | Every other event, checked on a local run only |
 
 ## Email
 
@@ -48,6 +49,11 @@ Position on 31 December 2026. `TEST_EVIDENCE.md` has the detail behind each stat
 
 ## Diagnostic log
 
-- The log file is not rotated and is written only when the app runs outside Vercel. On Vercel the free plan keeps log lines only briefly, and nothing alerts anyone to a failure.
+- A local run writes `logs/app.log`. Vercel has no log file: the lines go to its console logs.
+- The log file is not rotated. On Vercel the free plan keeps log lines only briefly, and nothing alerts anyone to a failure.
 - It records IDs and codes, not names or text, so finding the client behind a line needs the database.
-- The log added on 31 December 2026 has been checked locally; it has not been observed in Production.
+
+## Tests and local setup
+
+- The complete automated browser suite has no clean run. The last had 105 passed, 3 failed (T46, T28, T29) and 2 left out; the three timed out on slow responses (F54). The 125 acceptance rows are a separate record.
+- The README's setup steps have not been followed from start to finish against a brand-new Supabase project.

@@ -1,6 +1,6 @@
 # Deployment guide
 
-**Status on 31 December 2026: deployed** at <https://koya-proposal-app-murex.vercel.app>, from `main` (commit `a1ac2de`). Migrations 0001 to 0009 are applied to production. Results are in `TEST_EVIDENCE.md`. Sections 3 to 6 describe how the environments were first set up, for anyone repeating it.
+**Status on 1 January 2027: deployed** at <https://koya-proposal-app-murex.vercel.app>, from `main` (commit `8d5da61`), with 10 of 10 live checks passed. Migrations 0001 to 0009 are applied to production. The source is public at <https://github.com/RereTooki/koya-proposal-app>. Current position: `PROJECT_STATUS.md`; results: `TEST_EVIDENCE.md`. Sections 3 to 6 describe how the environments were **first** set up, for anyone repeating it: the empty-database expectations there do not describe production today.
 
 ## 1. How the environments are separated
 
@@ -11,7 +11,7 @@
 | Settings live in | `.env.local`, and Vercel Preview variables | `.env.live.local`, and Vercel Production variables |
 | Automated tests | Yes | **Never** |
 
-GitHub holds no secrets. Every `.env` file except `.env.example` is ignored by Git.
+GitHub holds no secrets, which matters more now that the repository is public. Every `.env` file except `.env.example` is ignored by Git.
 
 ## 2. Environment variables
 
@@ -154,6 +154,7 @@ Hobby is for personal, non-commercial use. This assessed project fits. Real busi
 | Settings > Functions > Function Regions | Dublin (`dub1`) |
 | Settings > Deployment Protection | **Vercel Authentication** on, so preview links are private |
 | Settings > Environments > Production | Branch is `main` |
+| Git Fork Protection (public repository) | On, so a pull request from a stranger's fork is not built without approval. Not yet checked |
 
 **Supabase address setting.** Copy the production web address from Vercel (the short one under **Domains**, not a long per-deployment one). In the production Supabase project open **Authentication > URL Configuration**, set **Site URL** to it and save. The app sends no sign-in emails, so this is only a safe default.
 
@@ -225,7 +226,7 @@ This saves all records and the list of accounts (no passwords) to a file in `bac
 - [ ] `db:check:live` shows `tables without rls: 0`.
 - [ ] If a secret is ever exposed: create a new one in Supabase, update Vercel and `.env.live.local`, redeploy, then delete the old one.
 
-**Logs.** In production the app writes one JSON line per event to the console. Read them in Vercel under **Logs**. No file is written there.
+**Logs.** In production the app writes one JSON line per event to the console. Read them in Vercel under **Logs**. No file is written there; `logs/app.log` exists only for local runs.
 
 ## 11. Release record: client links without the token in the path
 
@@ -237,3 +238,7 @@ Done on 31 December 2026 (F51, T95). No database change and no new setting.
 4. Opened a new link on production, checked the PDF's SHA-256, withdrew it, saw it refused, and read the logs.
 
 Rolling back to a deployment from before `a1ac2de` would bring back tokens in paths, and links made since would not open there.
+
+## 12. Release record: diagnostic log and reviewer documentation
+
+Released on 1 January 2027 from commit `8d5da61`. No database change and no new setting. `verify-live.mjs` passed 10 of 10, and start-up log lines appeared in Vercel's logs. Other log events have not been checked one by one in production. The client-link checks of section 11 were made on `a1ac2de` and were not repeated.

@@ -1,6 +1,6 @@
 # Setup guide
 
-Written for someone doing this for the first time. Do the steps in order. Each part says when it is needed.
+Written for the project owner's first setup. Do the steps in order. Each part says when it is needed. The project is already deployed; to review it on your own computer, the shorter steps in [README.md](../README.md) are enough, with your own accounts and keys.
 
 **Keeping secrets safe**
 - Put secret values only in `.env.local` on your computer, and later in Vercel.
@@ -23,7 +23,7 @@ Written for someone doing this for the first time. Do the steps in order. Each p
 
 1. Go to <https://nodejs.org/en/download>.
 2. Choose **v24 (LTS)**, **Windows**, **x64**, then download the **Windows Installer (.msi)**.
-3. Run it and keep the default choices. It replaces your current Node 25.
+3. Run it and keep the default choices. It replaces another installed version of Node.
 4. Close every open terminal, then open a new one and run `node -v`.
 5. It should start with `v24.`
 
@@ -102,11 +102,11 @@ While the app runs on your computer the link in the email opens only on your com
 
 ## Part E: GitHub
 
-Exact commands are given at the end of each phase. Before every push, run `git status` and check that `.env.local` is **not** listed.
+The repository is public: <https://github.com/RereTooki/koya-proposal-app>. Anything pushed can be read by anyone, so before every push run `git status` and check that `.env.local` and `.env.live.local` are **not** listed.
 
 ## Part F: Anthropic key
 
-Use the key from the Koya programme allowance. Do not add a card, buy credit or turn on auto-reload.
+The project owner uses the key from the Koya programme allowance; anyone else uses their own key or the stand-in in `README.md`. Do not add a card, buy credit or turn on auto-reload.
 
 1. If Koya gave you a key, use it. If they invited you to an organisation, sign in at <https://platform.claude.com>, select that organisation, open **API keys** and create one named `proposal-app-test`. It is shown once.
 2. Run `notepad .env.local`.
@@ -127,7 +127,7 @@ Select-String -Path .env.local -Pattern '^ANTHROPIC_API_KEY=sk-ant-\S{20,}\s*$' 
 Select-String -Path .env.local -Pattern '^ANTHROPIC_MODEL=claude-sonnet-5-6\s*$' -Quiet
 ```
 
-Do not put the key in `.env.live.local`. It goes in Vercel only when Phase 3 is released.
+Do not put the key in `.env.live.local`. For the live app it is set in Vercel.
 
 ## Part G: live project and Vercel
 
