@@ -1,5 +1,5 @@
 import { beforeAll, describe, expect, it } from "vitest";
-import { intake, newVisitor, saveVersion, signedInUser, submittedProposal, type TestUser } from "./helpers";
+import { intake, newVisitor, saveVersion, signedInUser, submittedProposal, type TestUser, submitVersion } from "./helpers";
 
 const later = { company_name: "Unsent Company Ltd", client_name: "Unsent Client" };
 let seller: TestUser, otherSeller: TestUser, approver: TestUser;
@@ -64,9 +64,7 @@ describe("T102 (finding F6) a proposal edited after submission", () => {
   it("the edit becomes visible once it is submitted, beside the earlier submission", async () => {
     const item = await submittedProposal(seller);
     const versionId = await editAfterwards(item.proposalId);
-    const submitted = await seller.client.rpc("submit_for_approval", {
-      p_proposal_id: item.proposalId, p_version_id: versionId, p_confirmed_term_ids: ["price", "timeline"],
-    });
+    const submitted = await submitVersion(seller, item.proposalId, versionId, ["price", "timeline"]);
     expect(submitted.error).toBeNull();
     const { data } = await submissions(approver, item.proposalId);
     expect(data?.map((row) => [row.version_number, row.company_name, row.status])).toEqual([

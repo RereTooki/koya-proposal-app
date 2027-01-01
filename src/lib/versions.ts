@@ -5,6 +5,7 @@ import { labels, type IntakeField } from "@/lib/intake/validate";
 const changeNames: Record<string, string> = {
   intake: "call details edited", manual_edit: "text edited", generation: "text generated", regeneration: "section regenerated", restore: "earlier version restored",
   confirmation: "price or timeline confirmation changed", flag_review: "flagged statement dismissed with a reason",
+  checks_refresh: "checks on the details and files updated",
 };
 
 /** Why a version was saved, in words. */

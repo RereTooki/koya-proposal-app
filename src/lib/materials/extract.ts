@@ -1,6 +1,7 @@
 import "server-only";
 import { unzipSync } from "fflate";
 import { extractText, getDocumentProxy } from "unpdf";
+import { hasUsableText } from "@/lib/intake/quality";
 import { MAX_FILE_BYTES, MAX_TEXT_CHARACTERS, type FailureReason, type FileType } from "./limits";
 
 export type Extraction = { ok: true; text: string } | { ok: false; reason: FailureReason };
@@ -26,6 +27,7 @@ export async function extractMaterial(bytes: Uint8Array, type: FileType): Promis
   if (!text) return fail("no_text");
   // Refused whole, never cut.
   if (text.length > MAX_TEXT_CHARACTERS) return fail("text_limit");
+  if (!hasUsableText(text)) return fail("no_words");
   return { ok: true, text };
 }
 

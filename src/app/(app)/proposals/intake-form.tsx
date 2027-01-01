@@ -6,6 +6,7 @@ import { formatDateTime } from "@/lib/format";
 import { draftKey, readDraft, removeDraft, writeDraft } from "@/lib/intake/draft-storage";
 import { blankValues, choiceLabel, describeChoice, hasChanges, mergeLatest, visibleValues, type Conflicts, type Values } from "@/lib/intake/form-values";
 import { currencies, formatMoney, parseMoney, type Currency } from "@/lib/intake/money";
+import { minimums } from "@/lib/intake/quality";
 import { cleanText, labels, limits, validateIntake, type FieldMessages, type IntakeField } from "@/lib/intake/validate";
 import type { SaveFailure, SaveResult } from "./action-helpers";
 import { createProposal, saveProposal } from "./actions";
@@ -199,6 +200,7 @@ function EditableForm({ ready, ...props }: Props & { ready: boolean }) {
   };
 
   const toSave = "Required";
+  const toGenerate = "Needed before generating";
   const toSubmit = "Needed before submission";
 
   return (
@@ -247,9 +249,9 @@ function EditableForm({ ready, ...props }: Props & { ready: boolean }) {
 
       <Section title="Client and call">
         <div className="grid gap-5 sm:grid-cols-2">
-          {text("client_name", "The person you spoke to.", { needed: toSave })}
-          {text("company_name", "Their company or organisation.", { needed: toSave })}
-          {text("client_email", "Where the approved proposal will be sent.", { needed: toSubmit, type: "email" })}
+          {text("client_name", "The person you spoke to.", { needed: toSave, warning: check.warnings.client_name })}
+          {text("company_name", "Their company or organisation.", { needed: toSave, warning: check.warnings.company_name })}
+          {text("client_email", "Where the approved proposal will be sent.", { needed: toSubmit, type: "email", warning: check.warnings.client_email })}
           {text("date_of_call", "Today or earlier.", { needed: toSubmit, type: "date", warning: check.warnings.date_of_call })}
         </div>
         <div>
@@ -259,14 +261,14 @@ function EditableForm({ ready, ...props }: Props & { ready: boolean }) {
       </Section>
 
       <Section title="What the client needs">
-        {text("client_needs_summary", "The problem they want to solve, in their own terms where possible.", { needed: toSubmit, rows: 5 })}
-        {text("project_scope", "What they want built or delivered, and anything that is not included.", { needed: toSubmit, rows: 5 })}
+        {text("client_needs_summary", `The problem they want to solve, in at least ${minimums.client_needs_summary.words} words. Use their own terms where possible.`, { needed: toGenerate, rows: 5 })}
+        {text("project_scope", `What they want built or delivered, in at least ${minimums.project_scope.words} words, and anything that is not included.`, { needed: toGenerate, rows: 5 })}
         {text("goals_and_objectives", "The results they want, such as fewer errors or faster orders.", { needed: toSubmit, rows: 4 })}
         {text("recommended_services", "The services or deliverables you suggest.", { needed: toSubmit, rows: 4 })}
       </Section>
 
       <Section title="Timeline and price" note="Record only what was discussed. Anything left blank stays marked as unknown, and nothing is filled in for you.">
-        {text("proposed_timeline", "For example: 8 weeks, starting in February.", { needed: toSubmit })}
+        {text("proposed_timeline", "For example: 8 weeks, starting in February.", { needed: toSubmit, warning: check.warnings.proposed_timeline })}
         <fieldset id="price_type" disabled={locked} tabIndex={-1}>
           <legend className="flex w-full flex-wrap items-baseline justify-between gap-x-3">
             <span className="font-medium">{labels.price_type}</span>
@@ -294,11 +296,11 @@ function EditableForm({ ready, ...props }: Props & { ready: boolean }) {
               </select>
               {errors.currency && <p className="mt-1 text-sm text-red-800">{errors.currency}</p>}
             </div>
-            <Amount name="price_min" label={values.price_type === "fixed" ? "Amount" : "Lowest price"} values={values} errors={errors} locked={locked} change={change} />
+            <Amount name="price_min" label={values.price_type === "fixed" ? "Amount" : "Lowest price"} values={values} errors={errors} locked={locked} change={change} warning={check.warnings.price_min} />
             {values.price_type === "range" && <Amount name="price_max" label="Highest price" values={values} errors={errors} locked={locked} change={change} />}
           </div>
         )}
-        {text("pricing_note", "Optional. For example: the client will confirm the budget on Friday.", { rows: 2 })}
+        {text("pricing_note", "Optional. For example: the client will confirm the budget on Friday.", { rows: 2, warning: check.warnings.pricing_note })}
       </Section>
 
       <div className="flex flex-wrap items-center gap-4 border-t border-stone-200 pt-5">
@@ -337,8 +339,8 @@ function Section({ title, note, children }: { title: string; note?: string; chil
   );
 }
 
-function Amount({ name, label, values, errors, locked, change }: {
-  name: "price_min" | "price_max"; label: string; values: Values; errors: FieldMessages; locked: boolean; change: (name: IntakeField, value: string) => void;
+function Amount({ name, label, values, errors, locked, change, warning }: {
+  name: "price_min" | "price_max"; label: string; values: Values; errors: FieldMessages; locked: boolean; change: (name: IntakeField, value: string) => void; warning?: string;
 }) {
   const amount = parseMoney(values[name]);
   const currency = currencies.find((code) => code === values.currency);
@@ -347,11 +349,12 @@ function Amount({ name, label, values, errors, locked, change }: {
       <label htmlFor={name} className="font-medium">{label}</label>
       <p id={`${name}-hint`} className="mb-1.5 text-sm text-stone-600">Such as 5,000,000 or 1250.50.</p>
       <input id={name} name={name} inputMode="decimal" autoComplete="off" value={values[name]} disabled={locked} aria-invalid={Boolean(errors[name])}
-        aria-describedby={`${name}-hint ${name}-result`} onChange={(event) => change(name, event.target.value)}
+        aria-describedby={`${name}-hint ${name}-result${warning ? ` ${name}-warning` : ""}`} onChange={(event) => change(name, event.target.value)}
         className={`${boxClass} ${errors[name] ? "border-red-700" : "border-stone-400"}`} />
       <p id={`${name}-result`} className={`mt-1 text-sm ${errors[name] ? "text-red-800" : "text-stone-600"}`}>
         {errors[name] ?? (amount.ok && currency ? `Will be saved as ${formatMoney(amount.minor, currency)}` : "")}
       </p>
+      {warning && <p id={`${name}-warning`} className="mt-1 text-sm text-amber-900">{warning}</p>}
     </div>
   );
 }

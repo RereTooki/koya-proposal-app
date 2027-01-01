@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { failureMessages } from "@/lib/generation/failures";
 import { goodText } from "../claude-stub";
 import { audit, draft, errors, generate, owner, proposal, runs, stub, unchangedBy, useNewOwner, versions } from "./generation-helpers";
-import { admin, saveVersion, signedInUser } from "./helpers";
+import { admin, saveVersion, signedInUser, submitVersion } from "./helpers";
 
 describe("a successful generation", () => {
   useNewOwner();
@@ -39,7 +39,7 @@ describe("a successful generation", () => {
     expect(reply).toMatchObject({ ok: true, gaps: ["Client email", "Date of call", "Goals and objectives", "Recommended services", "Proposed timeline", "Price"] });
     const saved = (await versions(made.id))[1];
     expect(saved.sections).toMatchObject({ timeline: "To be confirmed.", pricing: "To be confirmed." });
-    const submit = await owner.client.rpc("submit_for_approval", { p_proposal_id: made.id, p_version_id: saved.id, p_confirmed_term_ids: [] });
+    const submit = await submitVersion(owner, made.id, saved.id, []);
     expect(submit.error?.message).toBe("NOT_READY");
     expect(submit.error?.details).toContain("NO_CONFIRMED_PRICE");
   });

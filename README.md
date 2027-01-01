@@ -5,6 +5,7 @@ Turns discovery-call notes into a client proposal. **AI prepares it, the salespe
 - **Live application:** <https://koya-proposal-app-murex.vercel.app> (invite-only)
 - **Source code:** <https://github.com/RereTooki/koya-proposal-app> (public)
 - **Current status:** [docs/PROJECT_STATUS.md](docs/PROJECT_STATUS.md)
+- **Note:** the code here is newer than the live application. See [Additional reliability and business-safety improvements](#additional-reliability-and-business-safety-improvements)
 - **Brief:** [PRD.md](PRD.md), with reference material in [assets/](assets/). Built as Week 3 of the Koya Talent AI Automation Developer Program.
 
 ## The problem it solves
@@ -14,6 +15,7 @@ Writing proposals by hand after sales calls is slow and uneven, and a wrong pric
 ## Features and roles
 
 - Call-detail intake with validation, and up to five supporting files (PDF, Word, text, Markdown)
+- Checks before any paid request, comparison of the files with the call details, and a confirmation before each step that matters (see below; not yet live)
 - Claude writes the prose; the app writes price and timeline from the recorded values
 - Editing, regenerating one section, version history and restore
 - Checks that flag unrecorded prices, dates and promises
@@ -24,7 +26,26 @@ Writing proposals by hand after sales calls is slow and uneven, and a wrong pric
 | Role | Can |
 |---|---|
 | Salesperson | Create, edit, submit and deliver their own proposals |
-| Approver | Read submitted versions and approve or reject them, never their own work |
+| Approver | Read submitted versions and approve or reject them, never their own work. Withdraw an approval that has not been emailed (new, not yet live) |
+
+## Additional reliability and business-safety improvements
+
+Added on 1 January 2027 after the instructor's review. **These safeguards are implemented in the current code and were tested in a dedicated test environment. They are not yet deployed to the live application.** The updated application and migration `0010_checks_and_withdrawal.sql` must be deployed together.
+
+| Area | What it does |
+|---|---|
+| Input quality, before any paid request | The server refuses missing, very short, repetitive or mashed needs and scope (at least 5 and 3 words) before a generation run, cost reservation or Claude call. This covers whole proposals and single sections |
+| Field validation | Refuses placeholder or symbol-only names, impossible dates and contradictory price fields. Written reasons (dismissals, rejections, withdrawals, delivery checks) must say something |
+| Supporting-file conflicts | Compares price, timeline, call date and scope in the files with the form, and records what Claude reports. Both values, the filename and the words are shown. Submission is blocked until the form is corrected, or kept with a written reason. The salesperson must also tick that they compared the files |
+| Timeline sanity | Refuses zero, negative and reversed lengths, dates that do not exist and a finish before its start. Very short, very long, past, year-less or unmeasurable timelines must be explained |
+| Commercial warnings | Very low, near-maximum or placeholder-looking prices, ranges of tenfold or more, and a pricing note that names another amount or says "free" must be explained. A price is never refused for being unusual |
+| Final review | Before submission, approval or rejection, a dialog shows what is being decided. It starts on Cancel |
+| Stale and duplicate actions | Decisions name one request, version and content hash, and the database checks them again. Submission is now server-only. A change to the files after submission stops approval |
+| Approval withdrawal | An approver who did not own or edit the proposal can withdraw an approval, with a reason, unless an email was sent, is being sent or has an unknown outcome. Client links of that version are withdrawn, and the decision stays in the history |
+| Email and client links | A final dialog shows recipient and attachment, or link expiry and how to withdraw it. Common domain typing mistakes are pointed out and never changed |
+| Records | Explanations, conflict resolutions, files compared and withdrawals are kept with the person and time |
+
+The rules are simple patterns, not proof of truth: see [Known limitations](docs/KNOWN_LIMITATIONS.md).
 
 ## Run it on your computer
 
@@ -144,7 +165,9 @@ It names the target project and lists the migrations, accounts and proposals. On
 
 The automated tests use stand-ins for Claude and Resend. They write permanent records, so use a test project only.
 
-The browser tests rewrite the screenshots in `docs/screenshots/`; `git checkout -- docs/screenshots` undoes that. They have fixed time limits, and on a busy or slow computer some fail by timing out. The last complete run had 105 passed, 3 failed and 2 left out. Results and failures are in [docs/TEST_EVIDENCE.md](docs/TEST_EVIDENCE.md). `tests/live/` calls the real Claude and costs money; it is not part of these commands.
+The browser tests rewrite the screenshots in `docs/screenshots/`; `git checkout -- docs/screenshots` undoes that. They have fixed time limits (90 seconds a test, 20 seconds a check), and on a busy or slow computer some may still time out.
+
+Latest results, 1 January 2027: 451 unit tests passed; 244 database and integration tests passed in a full run (the last edits came after it, and the one database test file they touched was rerun, 10 of 10); 116 browser tests passed in one complete run with 0 failed, and the 2 run alone passed; lint, type check, build and a clean-copy install passed. Earlier failures and retests are kept in [docs/TEST_EVIDENCE.md](docs/TEST_EVIDENCE.md). `tests/live/` calls the real Claude and costs money; it is not part of these commands.
 
 ## Logs
 
@@ -185,11 +208,15 @@ One Next.js application on Vercel. Supabase provides sign-in, Postgres and priva
 
 ## Deployment
 
-Vercel builds `main` for production. Other branches become private previews that use the test database. Database changes are applied separately, before the code that needs them. See [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md).
+Vercel builds `main` for production, so **a push to `main` deploys**. Other branches become private previews that use the test database. Database changes are applied separately. See [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md).
+
+Migration `0010` is applied to the test database only. Do not deploy this code to Production without it, and do not apply it without this code: section 13 of the deployment guide gives the order.
 
 ## Security
 
 - No secret belongs in GitHub. Never commit or share `.env.local`, `.env.live.local`, keys or database passwords.
+- The database and server enforce who may submit, approve, withdraw and send; the browser is not trusted.
+- Cost controls: one awaited request per generation, 10 an hour per person, 100 and $5 a day for the team, and (not yet live) the input check before any of them is used.
 - Run it locally with a **test** project only, never with production settings.
 - Salesperson and approver are separate accounts with separate rights.
 

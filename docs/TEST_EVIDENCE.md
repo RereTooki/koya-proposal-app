@@ -11,14 +11,16 @@ This is the single master record for every planned test. Expected results were w
 
 ## Position on 1 January 2027
 
-Two separate sets of evidence are kept here. The automated totals are not part of the 125.
+Two separate sets of evidence are kept here. The automated totals are not part of the 125. There are two versions of the application, and their results are not mixed.
 
-| Evidence | Current result |
-|---|---|
-| Acceptance tests (the tables below) | 125 rows, all Passed |
-| Automated unit tests | 322 of 322 passed |
-| Automated database and storage tests | 180 of 180 passed |
-| Automated browser suite, last complete run | Not passed: 105 passed, 3 failed, 2 left out (F54) |
+| Evidence | Version on Production | Current code, **not deployed** |
+|---|---|---|
+| Acceptance tests (the tables below) | 125 rows, all Passed | Not rerun one by one |
+| Automated unit tests | 322 of 322 passed | 451 of 451 passed |
+| Automated database and integration tests | 180 of 180 passed | 244 of 244 in a full run, with the qualification below |
+| Automated browser suite, last complete run | Not passed: 105 passed, 3 failed, 2 left out (F54) | 116 passed, 0 failed; the 2 run alone passed |
+
+The current code is described in [Additional reliability and business-safety safeguards](#additional-reliability-and-business-safety-safeguards-1-january-2027-not-deployed).
 
 Notes inside rows and in the run history are dated. Words such as "not deployed" or "waits for" describe that date, not today. The client-link fix (F51, T95) is deployed. Results restored for T130 to T139 (F53) were not rerun.
 
@@ -201,6 +203,68 @@ Live use of the deployed application with fictional clients. This is extra evide
 
 The log's events for these actions carried outcomes and codes. This summary was copied from it; the log itself is not kept in the repository.
 
+## Check on call details, 1 January 2027 (not deployed)
+
+Added after the Production demonstrations, which ran without it. It adds no acceptance row and changes none. Until then, one word or gibberish in the needs and scope could start a paid generation; only blanks were refused.
+
+**Setting:** this computer, the Supabase test project, a pretend Claude server. No call to Anthropic and nothing on Production.
+
+**Every refusal was checked for:** 0 calls to the pretend Claude, no generation run, 0 reserved cost, no new history entry, and the same proposal and versions.
+
+| Test | Expected | Result |
+|---|---|---|
+| 18 unusable texts as the needs, then as the scope: empty, spaces, one word, two words, `asdfghjkl qwerty`, `project project project project`, punctuation, repeated characters, random letters, filler words and others | Refused, 0 calls | Passed (36 tests) |
+| Junk in goals or services; text one character over 5,000 placed directly in the database | Refused, 0 calls | Passed |
+| One character over 5,000 in the form's check | Not saved | Passed |
+| Weak details with a good supporting file; the same request repeated | Refused, 0 calls | Passed |
+| Each of the four written sections regenerated from weak details, with and without confirming a replacement | Refused, 0 calls | Passed (4 tests) |
+| Weak details posted straight to the generation address with a real session, for the whole proposal and one section | 422, 0 calls | Passed (browser test) |
+| Short but meaningful, normal detail, exactly 5,000 characters, Yoruba, Chinese, acronyms (CRM, ERP), unfamiliar names | Generated, exactly 1 call | Passed (7 tests) |
+| Hausa, Igbo, French, German and Arabic; product codes; names such as Knightsbridge | Accepted | Passed (unit tests) |
+| A file holding only a full stop, and one marked as read before this check | Not given to Claude | Passed |
+| A weak draft | Can be saved, and generates once improved | Passed |
+
+| Suite | Result |
+|---|---|
+| Unit | 372 of 372 (50 new) |
+| Database and storage | 233 of 233 (53 new). The first complete run had 2 failures: see F55 |
+| Browser, all files in two parts | 109 passed, 1 failed (T46), 2 left out as before. T46 then failed alone at its 45-second limit, and passed in 44.2 seconds when given longer: F54, still open. This is not a single clean run |
+| Lint, types, build | Passed |
+
+Older test texts such as "Orders are missed." were lengthened, and files made of one repeated letter were replaced with sentences. The rule was not loosened for them.
+
+## Additional reliability and business-safety safeguards, 1 January 2027 (not deployed)
+
+Built after the instructor's review. It adds no acceptance row and changes none.
+
+**Setting:** this computer, the Supabase **test** project with migration `0010` applied, and stand-ins for Claude and Resend. No call to Anthropic or Resend, no real email, and nothing on Production. The real Claude has not been run with the new instructions.
+
+| Safeguard | Main tests | Result |
+|---|---|---|
+| Input quality before any paid request | `quality.test.ts`, `input-checks.test.ts`, `generation.spec.ts` | Passed |
+| Names, reasons, dates, timelines and prices | `checks.test.ts` (unit), `intake.test.ts` | Passed |
+| Impossible timelines refused, unusual ones explained | `checks.test.ts` (unit) | Passed |
+| Suspicious prices and contradictory notes questioned, never refused | `checks.test.ts` (unit) | Passed |
+| File conflicts block submission, are shown with both values, filename and words, and persist | `checks.test.ts` (unit and integration), `confirmations.spec.ts` | Passed |
+| Changing a value or file reopens the check; correcting the form is recorded | `confirmations.spec.ts`, `checks.test.ts` | Passed |
+| Submission summary, and Cancel creates nothing | `confirmations.spec.ts` | Passed |
+| Submission server-only; wrong version, files or no comparison refused | `checks.test.ts` (integration) | Passed |
+| Approve and reject confirmation; files changed after submission block approval | `confirmations.spec.ts`, `checks.test.ts` | Passed |
+| Withdrawal: approvers only, with a reason, once; PDF, link and email stopped; decision kept | `checks.test.ts` (integration), `confirmations.spec.ts` | Passed |
+| Email and client-link confirmation, typing-mistake suggestion, Cancel makes nothing | `confirmations.spec.ts` | Passed |
+
+| Check | Result |
+|---|---|
+| Unit | 451 of 451, and again 451 of 451 in a clean copy |
+| Database and integration | Full run 244 of 244. **Qualification:** it ran before the final edits (one page, browser tests, time limits and one database test file). That file was rerun and passed 10 of 10. The full 244 were not rerun on the final code |
+| Browser | Final complete run 116 passed, 0 failed, 2 left out; those two (T113 failure, T22 real limit) passed when run alone |
+| Lint, type check, build | Passed, lint with no warnings |
+| Clean install | `npm ci` in a separate copy with no settings, 0 vulnerabilities; lint, types, unit and build passed |
+
+**Browser runs, in order.** 1: 109 passed, 6 failed (a clean install was running at the same time). The six passed when run alone. 2: 113 passed, 3 failed. 3: 114 passed, 2 failed. 4: 116 passed, 0 failed.
+
+**Time limits.** Pages took 3 to 8 seconds from this computer against a database in Ireland. The proposal page was changed to read in parallel, and the browser limits were raised from 45 to 90 seconds a test and from 10 to 20 seconds a check. No check was removed.
+
 ## Failure log
 
 Failures found while testing, including those fixed straight away.
@@ -261,6 +325,14 @@ Failures found while testing, including those fixed straight away.
 | 31 Dec | F52, Preview check of the T95 fix | The client link page said the document was unavailable | The page's script sent no cookies, so Vercel's Preview protection answered 401 before the app was reached. Production has no such protection | The script now leaves cookies at the browser's default; the app ignores them. Link browser test passed again locally; passed on Preview at commit 0b4f8b5 |
 | 31 Dec | F53, documentation review (T130 to T139) | The results of ten tests had been replaced by a copy of T13's result and test files | A mistake in the commit for Phases 6 to 8 (b276e02); it appears that an edit meant for T13 also matched every ID beginning T13. The totals did not show it, because the Passed column was unchanged | The ten rows were restored exactly from commit e35e26a, where they were last correct. The tests they describe are still in the repository and ran in the full regressions of 31 Dec. No test was rerun for this correction |
 | 31 Dec and 1 Jan | F54, full browser suite after adding the log | The suite has not passed in one run. 31 Dec: T18, T123 and T127 failed (105 passed); a second run stopped with exit code 4 after a few tests, no reason printed; a third had T46 and T109 fail (106 passed). 1 Jan: T46 failed again when five failed tests were run one at a time; the complete run had T46, T28 and T29 fail (105 passed, 2 left out) | Traces from 1 Jan show slow responses, not wrong ones: page loads and requests took 3 to 10 seconds, against fixed limits of 10 seconds a check and 45 seconds a test. T46 runs past its 45 seconds (about 14 seconds are setup). In T28 the correct refusal arrived after 9 seconds. During the complete run the computer averaged 82% processor use, fell to 265 MB free memory, and also ran a development server. Why the other 31 Dec failures happened was not traced, and the exit code 4 run is unexplained. The logger takes under a millisecond a line, but no run without it was compared | Open. No test or limit was changed. Earlier passes of individual tests do not make the suite a pass |
+| 1 Jan | F55, database suite after adding the check on call details | 2 of 240 failed: two valid section tests were refused | The test project reached the app's real limit of 100 runs a day: 94 from this suite and 6 from a browser run that had just ended | The new tests now share runs (233 tests, same examples). The suite passed when run alone |
+| 1 Jan | F57, first lint and type check of the new safeguards | Lint found an unused import; the type check refused a field in a test | Leftover import; test mistake | Both removed; lint and types pass |
+| 1 Jan | F58, browser test T127 | Expected the old message for a short reason | Test mistake: the wording had changed | Updated; passes |
+| 1 Jan | F59, browser runs 1 and 2 | T03 group, "another salesperson", T46, T21 overloaded, "a stale page" and the new price-change test ran past time limits. The pages shown at failure were correct or still loading | Slow reads from this computer, and in run 1 a clean install running alongside (F54) | Measured; page reads made parallel; limits raised. Passed alone and in run 4 |
+| 1 Jan | F60, dashboard search T109 | Searching "company 07" found 10 rows, not 1 | Test mistake: the random label sometimes contained the digits searched for | Label now uses letters only, here and in the database test. Passed; database file 10 of 10 |
+| 1 Jan | F61, "a lost reply is recovered without generating twice" | The success message had not appeared within 25 seconds. The database showed exactly one run and version 2 | The page refresh was slow | Longer limit; 6 of 6 repeats and run 4 passed |
+| 1 Jan | F62, new price-change browser test, first run | Confirmation was refused until Pricing was rebuilt | Test mistake: its sample text was typed by hand, and the app was right to refuse | Follows the real steps; passed |
+| 1 Jan | F56, first version of the check | It took "Hirschsprung" and "QWERTY keyboards" for keyboard mashing | The limits on consonants in a row, and on the share of odd words, were too strict | Both limits loosened before the final runs. Unit tests pass |
 
 ## Run history
 
@@ -387,3 +459,6 @@ Failures found while testing, including those fixed straight away.
 | 1 Jan | Release audit: browser suite with traces kept | Built app, Edge, test project | 105 passed, 3 failed (T46, T28, T29), 2 left out. See F54 |
 | 1 Jan | Release of `8d5da61` to production | Deployed app; account check by the owner | `verify-live.mjs` 10 of 10, run by the owner and again during the documentation review. 4 accounts, 2 of them approvers, public sign-up disabled. Vercel's logs showed start-up lines from the new logger |
 | 1 Jan | Production demonstrations | Deployed app, real Claude and Resend, fictional clients | Completed; see Production demonstrations |
+| 1 Jan | Check on call details | Node 24, test project, pretend Claude, Edge | Unit 372 of 372, database 233 of 233 on the second complete run, browser 109 passed, 1 failed (T46, F54), 2 left out. Not deployed. See Check on call details |
+| 1 Jan | Migration `0010` | Test project only | Applied. Production was not touched |
+| 1 Jan | Full verification of the additional safeguards | Node 24.24.0, test project, pretend Claude and Resend, Edge | Unit 451 of 451; database 244 of 244 (before the final edits; affected file then 10 of 10); browser 116 passed, 0 failed, and the 2 run alone passed; lint, types, build and clean install passed. F54 did not recur in the final run |

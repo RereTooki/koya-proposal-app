@@ -54,7 +54,7 @@ async function serve(request: Request) {
     return invalid();
   }
   const { data, error } = await createAdminClient().from("client_links")
-    .select("expires_at, revoked_at, export:exports(status, storage_path, sha256, version:proposal_versions(version_number, intake))")
+    .select("expires_at, revoked_at, export:exports(status, storage_path, sha256, request:approval_requests(status), version:proposal_versions(version_number, intake))")
     .eq("token_hash", sha256(token)).maybeSingle();
   if (error) return plain(503, "The document is unavailable just now. Try again shortly.");
   if (!data) {
@@ -63,6 +63,11 @@ async function serve(request: Request) {
   }
   if (data.revoked_at || Date.parse(data.expires_at) <= Date.now()) {
     note({ code: data.revoked_at ? "withdrawn" : "expired" });
+    return plain(410, "This link has expired or been withdrawn. Ask your contact at Koya Talent for a new one.");
+  }
+  // Withdrawing an approval also withdraws its links. This is a second guard.
+  if ((data.export as unknown as { request: { status: string } | null }).request?.status !== "approved") {
+    note({ code: "approval_withdrawn" });
     return plain(410, "This link has expired or been withdrawn. Ask your contact at Koya Talent for a new one.");
   }
   note({ version: (data.export as unknown as { version: { version_number: number } }).version.version_number });

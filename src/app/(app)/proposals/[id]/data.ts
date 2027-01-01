@@ -31,6 +31,7 @@ export async function getOwnProposal(id: string) {
   return {
     ...proposal.data, ...readText(version.data), intake: readStoredIntake(version.data.intake),
     versionId: version.data.id as string,
+    contentHash: version.data.content_hash as string,
     // The written parts may no longer match details that were edited afterwards.
     detailsChanged: version.data.change_kind === "intake",
   };
@@ -149,12 +150,17 @@ export async function getMaterials(id: string, sources: Source[]): Promise<Mater
 export async function getDecisions(id: string) {
   const supabase = await createUserClient();
   const { data, error } = await supabase.from("approval_requests")
-    .select("id, version_id, status, comment, submitted_at, decided_at, approver:profiles!approval_requests_approver_id_fkey(full_name), version:proposal_versions!inner(version_number, proposal_id)")
+    .select("id, version_id, content_hash, status, comment, submitted_at, decided_at, files_hash, compared_files, files_compared_at, withdrawn_at, withdrawal_reason, approver:profiles!approval_requests_approver_id_fkey(full_name), withdrawer:profiles!approval_requests_withdrawn_by_fkey(full_name), version:proposal_versions!inner(version_number, proposal_id)")
     .eq("version.proposal_id", id).order("submitted_at", { ascending: false });
   if (error) throw new Error("Could not load the decisions");
   return data.map((row) => ({
     requestId: row.id as string, versionId: row.version_id as string, status: row.status as string, comment: row.comment as string | null,
-    decidedAt: row.decided_at as string | null,
+    decidedAt: row.decided_at as string | null, contentHash: row.content_hash as string,
+    /** The files that the salesperson confirmed comparing. Null on a submission from before that was recorded. */
+    filesHash: row.files_hash as string | null, comparedAt: row.files_compared_at as string | null,
+    comparedFiles: (row.compared_files ?? []) as { id: string; filename: string; status: string }[],
+    withdrawnAt: row.withdrawn_at as string | null, withdrawalReason: row.withdrawal_reason as string | null,
+    withdrawnBy: (row.withdrawer as unknown as { full_name: string } | null)?.full_name ?? null,
     approver: (row.approver as unknown as { full_name: string } | null)?.full_name ?? null,
     version: (row.version as unknown as { version_number: number }).version_number,
   }));

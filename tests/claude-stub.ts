@@ -77,7 +77,9 @@ export async function startStub(port = 0) {
         part: parts[0]!, document: id, claim: "You told us that orders are being missed.",
         quote: content.includes("[[cite:false]]") ? "Words that are not in any of the files." : words.split("\n")[0]!.slice(0, 200),
       })),
-      conflicts: content.includes("[[cite:conflict]]") ? [{ details: "The files give different numbers of staff.", documents: documents.map(({ id }) => id) }] : [],
+      conflicts: content.includes("[[cite:conflict]]") ? [{ details: "The files give different numbers of staff.", documents: documents.map(({ id }) => id), field: "other", call_detail: "", quote: "" }]
+        // A difference of meaning that only Claude would notice, with its words copied from both sides.
+        : content.includes("[[cite:scope]]") ? [{ details: "The file asks for a phone app, which the scope does not mention.", documents: ["doc1"], field: "project_scope", call_detail: "An order tracking portal.", quote: documents[0]!.text.split("\n")[0]!.slice(0, 200) }] : [],
     };
     const answer = (parts: object, stop = "end_turn", model = body.model) => {
       begin(response, model);

@@ -70,7 +70,7 @@ describe("T26, T28 and T29 for one section", () => {
 describe("T29 and T122 for one section", () => {
   useNewOwner();
   it("an edit saved first wins, and an interrupted run expires", async () => {
-    const made = await draft("good", owner, { ...complete, client_needs_summary: "Orders are missed. [[section:slow]]" });
+    const made = await draft("good", owner, { ...complete, client_needs_summary: "Orders are missed because staff copy them by hand. [[section:slow]]" });
     await generate(made);
     const running = generate(made, { version: 2, section: "introduction" });
     await expect.poll(() => stub.callsFor(made.company).length, { timeout: 10_000 }).toBe(2);

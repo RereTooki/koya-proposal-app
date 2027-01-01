@@ -7,6 +7,7 @@ import { readStoredIntake } from "@/lib/intake/stored";
 import { extractMaterial } from "@/lib/materials/extract";
 import { MAX_FILE_BYTES, safeFilename, typeFromName } from "@/lib/materials/limits";
 import { goodText } from "../claude-stub";
+import { sentences } from "../fixtures/descriptions";
 import { docx, pdf, text } from "../fixtures/files";
 
 const fact = "The warehouse ships 340 orders each week.";
@@ -52,8 +53,8 @@ describe("reading supporting files", { timeout: 30_000 }, () => {
 
   it("T36: enforces the size and text limits without cutting", async () => {
     expect(await extractMaterial(new Uint8Array(MAX_FILE_BYTES + 1).fill(65), "txt")).toEqual({ ok: false, reason: "too_large" });
-    expect(await extractMaterial(text("a".repeat(60_001)), "txt")).toEqual({ ok: false, reason: "text_limit" });
-    expect(await extractMaterial(text("a".repeat(60_000)), "txt")).toMatchObject({ ok: true });
+    expect(await extractMaterial(text(sentences(60_001)), "txt")).toEqual({ ok: false, reason: "text_limit" });
+    expect(await extractMaterial(text(sentences(60_000)), "txt")).toMatchObject({ ok: true });
   });
 
   it("refuses an archive that unpacks to far more than its size", async () => {
@@ -87,7 +88,7 @@ describe("sources", () => {
   });
 
   it("T38: names both files in a disagreement", () => {
-    const sources = checkEvidence({ sources: [], conflicts: [{ details: "Staff numbers differ.", documents: ["doc1", "doc2", "doc1"] }] }, documents);
+    const sources = checkEvidence({ sources: [], conflicts: [{ details: "Staff numbers differ.", documents: ["doc1", "doc2", "doc1"], field: "other", call_detail: "", quote: "" }] }, documents);
     expect(sources.at(-1)).toEqual({ type: "conflict", details: "Staff numbers differ.", filenames: ["brief.txt", "notes.md"] });
   });
 
@@ -108,5 +109,8 @@ describe("sources", () => {
     expect(outputSchema(claudeParts, true).required).toEqual([...claudeParts, "sources", "conflicts"]);
     expect(readDocumentReply(JSON.stringify(goodText), claudeParts)).toBeNull();
     expect(readDocumentReply(JSON.stringify({ ...goodText, sources: [], conflicts: [] }), claudeParts)).toMatchObject({ evidence: { sources: [] } });
+    const conflict = { details: "They differ.", documents: ["doc1"], field: "project_scope", call_detail: "", quote: "" };
+    expect(readDocumentReply(JSON.stringify({ ...goodText, sources: [], conflicts: [conflict] }), claudeParts)).toMatchObject({ evidence: { conflicts: [conflict] } });
+    expect(readDocumentReply(JSON.stringify({ ...goodText, sources: [], conflicts: [{ ...conflict, field: "price" }] }), claudeParts)).toBeNull();
   });
 });

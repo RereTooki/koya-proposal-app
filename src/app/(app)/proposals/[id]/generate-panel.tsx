@@ -13,8 +13,11 @@ type ProviderProps = {
   /** The latest run as the server saw it. Undefined when it could not be read. */
   latest: Run | null | undefined;
   underReview: boolean;
+  /** What must be added to the call details first. The server refuses for the same reasons. */
+  needed: Needed[];
   children: ReactNode;
 };
+type Needed = { name: string; message: string };
 
 type Notice = { text: string; signIn?: boolean; reload?: boolean };
 type Reply = { ok?: boolean; code?: string; message?: string; run?: Run | null };
@@ -24,7 +27,7 @@ const lostMessage = "The connection was lost before we heard back. We are checki
 const notStarted = "Nothing appears to have started. Try again: repeating will not generate twice.";
 
 type Generation = {
-  version: number; underReview: boolean; run: Run | null; target: WrittenSection | null; shown: WrittenSection | null;
+  version: number; underReview: boolean; needed: Needed[]; run: Run | null; target: WrittenSection | null; shown: WrittenSection | null;
   asking: null | "again" | "replace"; notice: Notice | null; sending: boolean; checking: boolean; running: boolean; working: boolean;
   succeeded: boolean; failed: string | null;
   editing: WrittenSection | null; setEditing: (section: WrittenSection | null) => void;
@@ -41,7 +44,7 @@ export const primary = "rounded-md bg-teal-800 px-4 py-2 font-medium text-white 
 export const secondary = "rounded-md border border-stone-400 bg-white px-4 py-2 text-stone-900 hover:bg-stone-100 disabled:opacity-60";
 
 /** One place asks, waits and reports, for the whole proposal and for each section, so only one can run. */
-export function GenerationProvider({ userId, proposalId, version, latest, underReview, children }: ProviderProps) {
+export function GenerationProvider({ userId, proposalId, version, latest, underReview, needed, children }: ProviderProps) {
   const router = useRouter();
   const [run, setRun] = useState(latest ?? null);
   const [sending, setSending] = useState(false);
@@ -176,7 +179,7 @@ export function GenerationProvider({ userId, proposalId, version, latest, underR
   }
 
   return (
-    <Context.Provider value={{ version, underReview, run, target, shown, asking, notice, sending, checking, running, working, succeeded, failed, editing, setEditing, ask, generate, cancel: () => setAsking(null) }}>
+    <Context.Provider value={{ version, underReview, needed, run, target, shown, asking, notice, sending, checking, running, working, succeeded, failed, editing, setEditing, ask, generate, cancel: () => setAsking(null) }}>
       {children}
     </Context.Provider>
   );
@@ -239,23 +242,21 @@ export function GenerationStatus({ section }: { section: WrittenSection | null }
 }
 
 type PanelProps = {
-  /** Names of the required details that are still blank. */
-  missing: string[];
   hasText: boolean;
   /** True when the server could not read the latest run. */
   unknown: boolean;
 };
 
-export function GeneratePanel({ missing, hasText, unknown }: PanelProps) {
-  const { target, asking, working, editing, ask, generate } = useGeneration();
+export function GeneratePanel({ hasText, unknown }: PanelProps) {
+  const { needed, target, asking, working, editing, ask, generate } = useGeneration();
   return (
     <section aria-labelledby="generate" className="rounded-md border border-stone-200 bg-white p-5 sm:p-6">
       <h2 id="generate" className="text-lg font-semibold">{hasText ? "Generate the text again" : "Generate the proposal text"}</h2>
 
-      {missing.length > 0 ? (
+      {needed.length > 0 ? (
         <div className="mt-2">
-          <p>Before you can generate, add these to the call details:</p>
-          <ul className="mt-1 list-disc pl-5">{missing.map((name) => <li key={name}>{name}</li>)}</ul>
+          <p>Before you can {hasText ? "generate again or regenerate a section" : "generate"}, choose Edit and review these call details:</p>
+          <ul className="mt-1 list-disc space-y-1 pl-5">{needed.map(({ name, message }) => <li key={name}><span className="font-medium">{name}:</span> {message}</li>)}</ul>
         </div>
       ) : (
         !working && (
@@ -271,7 +272,7 @@ export function GeneratePanel({ missing, hasText, unknown }: PanelProps) {
       {editing && <p className="mt-2 text-sm text-stone-600">Save or cancel the section you are editing first.</p>}
 
       {!(asking && target === null) && (
-        <button type="button" className={`mt-3 ${primary}`} disabled={working || editing !== null || missing.length > 0} onClick={() => (hasText ? ask(null, "again") : generate(false))}>
+        <button type="button" className={`mt-3 ${primary}`} disabled={working || editing !== null || needed.length > 0} onClick={() => (hasText ? ask(null, "again") : generate(false))}>
           {working ? "Generating…" : hasText ? "Generate again" : "Generate proposal"}
         </button>
       )}

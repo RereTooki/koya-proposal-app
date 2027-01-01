@@ -14,10 +14,12 @@ export async function GET(_: Request, { params }: { params: Promise<{ id: string
   if (!z.uuid().safeParse(id).success || !z.uuid().safeParse(exportId).success) return plain(404, "Not found.");
   // Row-level security decides who sees the record.
   const supabase = await createUserClient();
-  const { data, error } = await supabase.from("exports").select("status, storage_path, sha256, version:proposal_versions(version_number, intake)")
+  const { data, error } = await supabase.from("exports").select("status, storage_path, sha256, request:approval_requests(status), version:proposal_versions(version_number, intake)")
     .eq("id", exportId).eq("proposal_id", id).maybeSingle();
   if (error) return plain(503, "The service is unavailable. Try again shortly.");
   if (!data || data.status !== "ready") return plain(404, "Not found.");
+  // The file is kept as a record, but it is not handed out once its approval was withdrawn.
+  if ((data.request as unknown as { status: string } | null)?.status !== "approved") return plain(409, "The approval of this version was withdrawn, so its document can no longer be downloaded.");
   const stored = await readStoredDocument(data.storage_path, data.sha256);
   if (!stored.ok) {
     return plain(409, stored.reason === "altered"

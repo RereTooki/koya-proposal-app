@@ -29,6 +29,7 @@ export const sectionTitle = (key: string): string => visibleSections.find((secti
 
 /** The full name of a stored part, for example "Proposed Solution: Project scope". */
 export function partName(part: string): string {
+  if (part === "details") return "Call details and files";
   for (const { title, parts } of visibleSections) for (const [key, name] of parts) if (key === part) return name ? `${title}: ${name}` : title;
   return part;
 }

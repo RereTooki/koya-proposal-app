@@ -76,3 +76,9 @@
 | 72 | A small logger of its own: JSON lines, a fixed list of fields, a local file, and the console on Vercel | A reviewer must be able to read what a local run did; no new service or cost | Anything not on the list is missing from the log, and there is no rotation or alerting |
 | 73 | The repository is public (owner's decision, 1 Jan) | The supervisor can clone it without an invitation | Commit author details and the supplied course brief are visible to anyone; history is not rewritten |
 | 74 | Assessors get their own salesperson and approver accounts, shared privately | Approval needs two people, and the existing accounts stay as they are | Two more production accounts to look after |
+| 75 | The input check and file comparison are plain rules, not a second AI call (1 Jan; not yet deployed) | No added cost, and the same answer every time | Disagreements and nonsense worded unusually are missed |
+| 76 | Impossible values are refused; unusual ones need a written explanation | Unusual prices and timelines can be genuine | A person can explain away a real mistake, so the approver reads the explanations |
+| 77 | Warnings and conflicts are flags on the version | One set of rules for blocking, dismissal and history | Checks must be refreshed when files or the calendar change |
+| 78 | Submission became a server-only function (migration `0010`) | A browser call could otherwise skip the server's checks | The app and migration must be released together |
+| 79 | An approval can be withdrawn only until an email may have gone | An email cannot be recalled | A mistake found after sending is handled outside the app |
+| 80 | Confirmation dialogs start on Cancel | A stray Enter confirms nothing | One more click for every decision |

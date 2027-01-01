@@ -1,5 +1,7 @@
 import { describe, expect, it } from "vitest";
+import type { Flag } from "@/lib/generation/commitments";
 import { processMaterial } from "@/lib/materials/process";
+import { sentences } from "../fixtures/descriptions";
 import { docx, pdf, text } from "../fixtures/files";
 import { approver, draft, generate, other, owner, stub, useNewOwner, versions } from "./generation-helpers";
 import { admin, createProposal, newVisitor, submittedProposal, withDatabase } from "./helpers";
@@ -51,10 +53,10 @@ describe("uploading and reading files", () => {
     const id = await createProposal(owner.id);
     expect((await reserve(owner, id, "big.txt", "txt", 4 * 1024 * 1024 + 1)).error?.message).toBe("FILE_TOO_LARGE");
     expect((await reserve(owner, id, "none.txt", "txt", 0)).error?.message).toBe("FILE_EMPTY");
-    await addFile(owner, id, "one.txt", "txt", text("a".repeat(40_000)));
-    const second = await addFile(owner, id, "two.txt", "txt", text("b".repeat(20_001)));
+    await addFile(owner, id, "one.txt", "txt", text(sentences(40_000)));
+    const second = await addFile(owner, id, "two.txt", "txt", text(sentences(20_001)));
     expect(await row(second.id)).toMatchObject({ status: "failed", error_code: "text_limit" });
-    expect((await addFile(owner, id, "three.txt", "txt", text("c".repeat(20_000)))).result).toEqual({ ok: true });
+    expect((await addFile(owner, id, "three.txt", "txt", text(sentences(20_000)))).result).toEqual({ ok: true });
     // Three places are taken. Six requests at once get exactly the two that are left.
     const rush = await Promise.all(Array.from({ length: 6 }, (_, i) => reserve(owner, id, `r${i}.txt`, "txt", 5)));
     expect(rush.filter((item) => !item.error)).toHaveLength(2);
@@ -141,23 +143,27 @@ describe("files in generation (pretend Claude)", () => {
   });
 
   it("T85: records an invented quotation as unsupported", async () => {
-    const made = await draft("good", owner, { client_needs_summary: "Orders are missed. [[cite:false]]" });
+    const made = await draft("good", owner, { client_needs_summary: "Orders are missed because staff copy them by hand. [[cite:false]]" });
     await addFile(owner, made.id, "facts.txt", "txt", words);
     await generate(made);
     expect((await sourcesOf(made.id)).find((source) => source.type === "quote")).toMatchObject({ verified: false });
   });
 
   it("T38: records a disagreement with both filenames, and section regeneration uses the files too", async () => {
-    const made = await draft("good", owner, { client_needs_summary: "Orders are missed. [[cite:conflict]]" });
+    const made = await draft("good", owner, { client_needs_summary: "Orders are missed because staff copy them by hand. [[cite:conflict]]" });
     await addFile(owner, made.id, "a.txt", "txt", text("The team has 12 staff."));
     await addFile(owner, made.id, "b.txt", "txt", text("The team has 30 staff."));
     await generate(made);
     expect((await sourcesOf(made.id)).find((source) => source.type === "conflict")!.filenames).toEqual(["a.txt", "b.txt"]);
+    const reported = async () => ((await versions(made.id)).at(-1)!.flags as Flag[]).filter((flag) => flag.kind === "conflict");
+    expect(await reported()).toMatchObject([{ section: "details", blocking: true, status: "open", detail: { source: "claude", files: [{ filename: "a.txt" }, { filename: "b.txt" }] } }]);
     expect((await generate(made, { version: 2, section: "deliverables" })).ok).toBe(true);
     const calls = stub.callsFor(made.company);
     expect(calls[1]!.body.messages[0]!.content).toContain("The team has 30 staff.");
     const after = await versions(made.id);
     expect(after).toHaveLength(3);
+    // Writing one section again neither loses nor repeats the disagreement.
+    expect(await reported()).toHaveLength(1);
     // The introduction's quotations stay, and the new ones are added for the part that was written.
     const parts = (after[2]!.sources as { type: string; part?: string }[]).filter((source) => source.type === "quote").map((source) => source.part);
     expect(parts).toEqual(["introduction", "introduction", "deliverables", "deliverables"]);

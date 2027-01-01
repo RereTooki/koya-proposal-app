@@ -2,7 +2,7 @@ import { z } from "zod";
 import { cleanText } from "@/lib/intake/validate";
 import { partLimits, type ClaudePart } from "./parts";
 import type { ClaudeText } from "./sections";
-import type { Evidence } from "./sources";
+import { conflictTopics, type Evidence } from "./sources";
 
 /** Sent to Claude. It allows the requested parts and nothing else. */
 export function outputSchema(parts: readonly ClaudePart[], withDocuments = false) {
@@ -13,7 +13,7 @@ export function outputSchema(parts: readonly ClaudePart[], withDocuments = false
     ...Object.fromEntries(parts.map((part) => [part, text])),
     ...(withDocuments && {
       sources: list(object({ part: { type: "string", enum: [...parts] }, document: text, claim: text, quote: text })),
-      conflicts: list(object({ details: text, documents: list(text) })),
+      conflicts: list(object({ details: text, documents: list(text), field: { type: "string", enum: [...conflictTopics] }, call_detail: text, quote: text })),
     }),
   });
 }
@@ -34,7 +34,9 @@ export function readParts(value: unknown, parts: readonly ClaudePart[]): Partial
 const shown = (max: number) => z.string().transform((text) => cleanText(text).replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F]/g, " ").toWellFormed().slice(0, max));
 const evidenceSchema = (parts: readonly ClaudePart[]) => z.strictObject({
   sources: z.array(z.strictObject({ part: z.enum(parts as [ClaudePart, ...ClaudePart[]]), document: shown(20), claim: shown(500), quote: shown(600) })).max(100),
-  conflicts: z.array(z.strictObject({ details: shown(600), documents: z.array(shown(20)).max(10) })).max(20),
+  conflicts: z.array(z.strictObject({
+    details: shown(600), documents: z.array(shown(20)).max(10), field: z.enum(conflictTopics), call_detail: shown(600), quote: shown(600),
+  })).max(20),
 });
 
 /** As readReply, for a request that included documents. Their account is kept apart from the text. */
@@ -50,7 +52,7 @@ export function readDocumentReply(text: string, parts: readonly ClaudePart[]): {
   const words = readParts(rest, parts);
   const evidence = evidenceSchema(parts).safeParse({ sources, conflicts });
   if (!words || !evidence.success) return null;
-  return { text: words, evidence: { sources: evidence.data.sources.slice(0, 20), conflicts: evidence.data.conflicts.slice(0, 5) } };
+  return { text: words, evidence: { sources: evidence.data.sources.slice(0, 20), conflicts: evidence.data.conflicts } };
 }
 
 /** Null unless the reply is exactly the requested parts, each filled in and within its limit. */

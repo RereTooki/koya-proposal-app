@@ -21,7 +21,7 @@ const same = (a: Texts, b: Texts) => Object.keys(b).every((part) => cleanText(a[
 
 /** A section that Claude wrote. A person can edit it, or have only that section written again. */
 export function WrittenSectionTools({ section, texts, children, ...ids }: Common & { section: WrittenSection; texts: Texts }) {
-  const { working, editing, asking, target, setEditing, ask } = useGeneration();
+  const { needed, working, editing, asking, target, setEditing, ask } = useGeneration();
   // Unsaved words can only be read in the browser.
   const ready = useSyncExternalStore(neverChanges, () => true, () => false);
   const draftFound = ready && editing === null && readSectionDraft(sectionDraftKey(ids.userId, ids.proposalId))?.section === section;
@@ -36,7 +36,7 @@ export function WrittenSectionTools({ section, texts, children, ...ids }: Common
       {!(asking && target === section) && (
         <div className="mt-3 flex flex-wrap gap-2">
           <button type="button" className={small} disabled={!ready || editing !== null} aria-label={`Edit ${title}`} onClick={() => setEditing(section)}>Edit</button>
-          <button type="button" className={small} disabled={!ready || editing !== null || working} aria-label={`Regenerate ${title}`} onClick={() => ask(section, "again")}>Regenerate</button>
+          <button type="button" className={small} disabled={!ready || editing !== null || working || needed.length > 0} aria-label={`Regenerate ${title}`} onClick={() => ask(section, "again")}>Regenerate</button>
         </div>
       )}
     </>

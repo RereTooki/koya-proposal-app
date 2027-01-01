@@ -36,6 +36,7 @@ export const failureReasons = {
   corrupt: "Could not be read. The file may be damaged.",
   password: "The file is protected with a password. Save a copy without one.",
   no_text: "No readable text. Scanned pages and images cannot be read.",
+  no_words: "No usable words were found, so it is not given to Claude.",
   unsafe_archive: "The document unpacks to far more than its size allows, so it was not opened.",
   too_many_pages: "The PDF has more than 100 pages.",
   text_limit: "Its text would take this proposal over 60,000 characters. Remove another file or shorten this one.",

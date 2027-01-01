@@ -42,6 +42,7 @@ async function submit(page: Page) {
   await expect(button).toBeDisabled();
   for (const box of await panel.getByRole("checkbox").all()) await box.check();
   await button.click();
+  await page.getByRole("dialog").getByRole("button", { name: "Confirm submission" }).click();
   await expect(page.getByText("Waiting for an approver.")).toBeVisible();
 }
 /** The price and timeline are confirmed with the app's own controls. */
@@ -71,7 +72,7 @@ test("T03, T05, T44, T50, T51, T54: files, generation, rejection, correction, ap
   await expect(item(page, "facts.txt")).toContainText("Not used in the current text");
 
   await page.getByRole("button", { name: "Generate proposal" }).click();
-  await expect(page.getByText("The text was generated and saved as version 2.")).toBeVisible({ timeout: 25_000 });
+  await expect(page.getByText("The text was generated and saved as version 2.")).toBeVisible({ timeout: 45_000 });
   const sources = page.getByRole("group", { name: "Sources from supporting files" });
   await expect(sources).toContainText(`facts.txt: “${fact}”`);
   await expect(sources).toContainText("Quotation found in the file");
@@ -92,6 +93,7 @@ test("T03, T05, T44, T50, T51, T54: files, generation, rejection, correction, ap
   await expect(reject).toBeDisabled();
   await reviewer.getByLabel("Comment (required to reject)").fill("Please describe the handover.");
   await reject.click();
+  await reviewer.getByRole("dialog").getByRole("button", { name: "Confirm Rejection" }).click();
   await expect(reviewer.getByRole("region", { name: "Decision" })).toContainText("rejected");
 
   await page.reload();
@@ -105,6 +107,7 @@ test("T03, T05, T44, T50, T51, T54: files, generation, rejection, correction, ap
   await reviewer.reload();
   await reviewer.goto(`/proposals/${made.id}`);
   await reviewer.getByRole("button", { name: /^Approve version/ }).click();
+  await reviewer.getByRole("dialog").getByRole("button", { name: "Confirm Approval" }).click();
   await expect(reviewer.getByRole("region", { name: "Decision" })).toContainText("approved");
 
   await page.reload();
@@ -127,6 +130,7 @@ test("T03, T05, T44, T50, T51, T54: files, generation, rejection, correction, ap
   expect(await pdfText(await preview.body())).toContain("DRAFT");
 
   await documents.getByRole("button", { name: "Create client link" }).click();
+  await page.getByRole("dialog").getByRole("button", { name: "Create link" }).click();
   const address = await documents.getByRole("textbox").inputValue();
   expect(address).toMatch(/\/d\/#[A-Za-z0-9_-]{43}$/);
   const client = await browser.newContext({ baseURL });
@@ -162,10 +166,12 @@ test("another salesperson gets nothing, and the file list fits a phone", async (
 });
 
 test("T46: an approver with an old tab cannot approve a version the owner has changed", async ({ page, owner, reviewer }) => {
+  // Slow, not stuck: it took 44 seconds of the usual 45 on 31 December (F54), and now has two more dialogs.
+  test.setTimeout(120_000);
   const made = await draft(owner);
   await page.goto(`/proposals/${made.id}`);
   await page.getByRole("button", { name: "Generate proposal" }).click();
-  await expect(page.getByText("The text was generated and saved as version 2.")).toBeVisible({ timeout: 25_000 });
+  await expect(page.getByText("The text was generated and saved as version 2.")).toBeVisible({ timeout: 45_000 });
   await confirmTerms(page);
   await submit(page);
   await reviewer.goto(`/proposals/${made.id}`);
@@ -179,6 +185,7 @@ test("T46: an approver with an old tab cannot approve a version the owner has ch
   await expect(page.getByRole("region", { name: "Submit for approval" })).toBeVisible({ timeout: 20_000 });
 
   await approve.click();
+  await reviewer.getByRole("dialog").getByRole("button", { name: "Confirm Approval" }).click();
   await expect(reviewer.getByText("can no longer be decided")).toBeVisible({ timeout: 20_000 });
   await expect(reviewer.getByRole("button", { name: /^Approve version/ })).toHaveCount(0);
   const { data } = await admin.from("approval_requests").select("status, version:proposal_versions!inner(proposal_id)").eq("version.proposal_id", made.id);

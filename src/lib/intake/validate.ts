@@ -1,6 +1,10 @@
 import { z } from "zod";
 import { checkCallDate } from "./dates";
 import { currencies, parseMoney, type Currency } from "./money";
+import { nameProblem } from "./names";
+import { timelineProblem } from "./timeline";
+import { detailWarnings } from "./warnings";
+import { emailSuggestion } from "@/lib/email/typos";
 
 /**
  * The rules for the intake form. The browser and the server both call validateIntake.
@@ -70,6 +74,8 @@ export function validateIntake(input: Readonly<Record<string, unknown>>, now = n
   for (const name of ["client_name", "company_name"] as const) {
     text[name] = text[name].replace(/\s+/g, " ");
     if (!text[name]) errors[name] ??= `${textFields[name].label} is required.`;
+    const problem = text[name] && nameProblem(text[name], textFields[name].label);
+    if (problem) errors[name] ??= problem;
   }
   for (const [name, { label, max }] of Object.entries(textFields) as [TextField, { label: string; max: number }][]) {
     const { length } = text[name];
@@ -80,6 +86,11 @@ export function validateIntake(input: Readonly<Record<string, unknown>>, now = n
   if (text.client_email && !z.email().safeParse(text.client_email).success) {
     errors.client_email ??= "Enter one valid email address, such as name@company.com.";
   }
+  // Never corrected for the person: an unusual domain may be right.
+  const suggestion = emailSuggestion(text.client_email);
+  if (suggestion) warnings.client_email = `Did you mean ${suggestion}? Check the address. It is saved exactly as typed.`;
+  const timeline = timelineProblem(text.proposed_timeline);
+  if (timeline) errors.proposed_timeline ??= timeline;
   if (text.date_of_call) {
     const { error, warning } = checkCallDate(text.date_of_call, now);
     if (error) errors.date_of_call ??= error;
@@ -88,22 +99,24 @@ export function validateIntake(input: Readonly<Record<string, unknown>>, now = n
 
   const pricing = readPricing(text, errors);
   if (Object.keys(errors).length > 0) return { ok: false, errors, warnings };
-  return {
-    ok: true,
-    warnings,
-    intake: {
-      client_name: text.client_name,
-      company_name: text.company_name,
-      client_email: text.client_email,
-      date_of_call: text.date_of_call,
-      client_needs_summary: text.client_needs_summary,
-      project_scope: text.project_scope,
-      goals_and_objectives: text.goals_and_objectives,
-      recommended_services: text.recommended_services,
-      proposed_timeline: text.proposed_timeline,
-      estimated_pricing: pricing,
-    },
+  const intake: Intake = {
+    client_name: text.client_name,
+    company_name: text.company_name,
+    client_email: text.client_email,
+    date_of_call: text.date_of_call,
+    client_needs_summary: text.client_needs_summary,
+    project_scope: text.project_scope,
+    goals_and_objectives: text.goals_and_objectives,
+    recommended_services: text.recommended_services,
+    proposed_timeline: text.proposed_timeline,
+    estimated_pricing: pricing,
   };
+  // These can be saved. They must be corrected or explained before submission.
+  for (const { field, message } of detailWarnings(intake, now)) {
+    const name = field === "price" ? "price_min" : field as IntakeField;
+    warnings[name] = warnings[name] ? `${warnings[name]} ${message}` : message;
+  }
+  return { ok: true, warnings, intake };
 }
 
 /** Part of a price may be saved in a draft. A contradiction is refused rather than guessed at. */

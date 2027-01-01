@@ -89,8 +89,10 @@ describe("exact money", () => {
 
 describe("T15 length limits", () => {
   it.each(Object.entries(limits).filter(([name]) => !["client_email", "date_of_call"].includes(name)))("%s accepts %i characters and refuses one more", (name, max) => {
-    expect(errorsOf({ [name]: "x".repeat(max) })).toEqual({});
-    const message = errorsOf({ [name]: "x".repeat(max + 1) })[name as keyof typeof limits];
+    // Real words with a length of time, because one key held down is no longer a name or a timeline.
+    const words = (length: number) => "Harbour work in 8 weeks, ".repeat(Math.ceil(length / 25)).slice(0, length - 1) + "s";
+    expect(errorsOf({ [name]: words(max) })).toEqual({});
+    const message = errorsOf({ [name]: words(max + 1) })[name as keyof typeof limits];
     expect(message).toContain(`${max.toLocaleString("en-GB")} characters or fewer`);
     expect(message).toContain(`It has ${(max + 1).toLocaleString("en-GB")}`);
   });

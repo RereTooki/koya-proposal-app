@@ -4,7 +4,8 @@ import { admin, intake, newVisitor, saveVersion, signedInUser, submittedProposal
 
 let owner: TestUser, other: TestUser, approver: TestUser;
 /** Marks this run's records, so searches ignore everything earlier runs left behind. */
-const tag = `zq${randomUUID().slice(0, 8)}`;
+// Letters only, so that it cannot match a number that a test searches for.
+const tag = `zq${randomUUID().slice(0, 8).replace(/\d/g, (digit) => "ghijklmnop"[Number(digit)]!)}`;
 const companies = ["Acme, Inc.", "O'Brien & Sons", "100% Juice_Co", "Robert'); DROP TABLE proposals;--", "<script>alert(1)</script>", "Ọlá Foods (Lagos)"];
 const made = new Map<string, string>();
 

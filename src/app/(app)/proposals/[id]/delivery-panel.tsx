@@ -3,6 +3,8 @@
 import { useState } from "react";
 import { formatDateTime } from "@/lib/format";
 import type { Preview } from "@/lib/email/delivery";
+import { emailSuggestion } from "@/lib/email/typos";
+import { ConfirmDialog, Facts } from "../../confirm-dialog";
 import { recordCheck, retrySend, sendToClient } from "./delivery-actions";
 import { button, panel, primary, Problem, useAction } from "./approval-panels";
 
@@ -36,8 +38,16 @@ export function DeliveryPanel({ deliveries, send, unavailable, isOwner }: Props)
   const { run, message, busy } = useAction();
   const [checked, setChecked] = useState(false);
   const [linkOnly, setLinkOnly] = useState(false);
+  const [asking, setAsking] = useState(false);
   if (!send && !unavailable && deliveries.length === 0) return null;
   const attach = Boolean(send?.preview.attachment.fits) && !linkOnly;
+  const suggestion = send && emailSuggestion(send.preview.to);
+  // A suggestion only. The address is part of the approved version, so changing it needs a new approval.
+  const typo = suggestion && (
+    <p className="rounded-md border border-amber-300 bg-amber-50 px-4 py-2 text-amber-950 wrap-anywhere">
+      Is this address right? It may be meant as {suggestion}. Nothing is changed for you. To change it, edit the call details, then get the new version approved.
+    </p>
+  );
   return (
     <section aria-labelledby="delivery-heading" className={panel}>
       <h2 id="delivery-heading" className="text-lg font-semibold">Email to the client</h2>
@@ -57,6 +67,7 @@ export function DeliveryPanel({ deliveries, send, unavailable, isOwner }: Props)
               <span className="block text-xs text-stone-600">Approved PDF fingerprint (SHA-256): {send.preview.attachment.sha256}</span>
             </dd>
           </dl>
+          {typo && <div className="mt-2">{typo}</div>}
           {!send.preview.attachment.fits && <p className="mt-2 text-amber-900">The PDF is too large to attach, so only the link can be sent.</p>}
           {send.localLink && <p className="mt-2 text-amber-900">This copy of the app runs on your computer, so the link in the email opens only here.</p>}
           {message && send.preview.attachment.fits && message.includes("over the limit") && (
@@ -68,9 +79,27 @@ export function DeliveryPanel({ deliveries, send, unavailable, isOwner }: Props)
             <span>I have checked the recipient and the attachment</span>
           </label>
           <button type="button" className={`${primary} mt-3`} disabled={busy || !checked || !send.preview.replyTo}
-            onClick={() => run(() => sendToClient({ exportId: send.exportId, recipient: send.preview.to, attach }))}>
+            onClick={() => setAsking(true)}>
             {busy ? "Sending…" : "Send to client"}
           </button>
+          {asking && (
+            <ConfirmDialog title="Send this email to the client?" confirm="Confirm and Send" working="Sending…" busy={busy} onCancel={() => setAsking(false)}
+              onConfirm={() => run(async () => {
+                try {
+                  return await sendToClient({ exportId: send.exportId, recipient: send.preview.to, attach });
+                } finally {
+                  setAsking(false);
+                }
+              })}>
+              <p className="font-medium">An email cannot be recalled after it is sent.</p>
+              <Facts rows={[
+                ["To", send.preview.to], ["Client", send.preview.clientName], ["Company", send.preview.companyName],
+                ["Version", `${send.preview.version}, approved`], ["Subject", send.preview.subject],
+                ["Attachment", attach ? send.preview.attachment.filename : "None. The client gets the link only."],
+              ]} />
+              {typo}
+            </ConfirmDialog>
+          )}
         </div>
       )}
       <Problem text={message} />

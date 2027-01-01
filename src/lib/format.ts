@@ -6,6 +6,9 @@ export const statusNames: Record<string, string> = {
   pending: "Pending approval",
   approved: "Approved",
   rejected: "Rejected",
+  // The same thing seen from the proposal and from its submission.
+  approval_withdrawn: "Approval withdrawn",
+  withdrawn: "Approval withdrawn",
   // A submission that the owner replaced with a newer edit. It can no longer be decided.
   superseded: "Superseded",
 };

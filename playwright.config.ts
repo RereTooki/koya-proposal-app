@@ -15,8 +15,10 @@ export default defineConfig({
   testDir: "tests/browser",
   fullyParallel: true,
   workers: 3,
-  timeout: 45_000,
-  expect: { timeout: 10_000 },
+  // A page here makes about ten reads, one after another, of a database in Ireland. Measured from Nigeria on
+  // 1 January 2027, a page took 3 to 8 seconds on an idle computer, so shorter limits fail on slow days (F54).
+  timeout: 90_000,
+  expect: { timeout: 20_000 },
   reporter: "list",
   use: { baseURL: `http://localhost:${port}`, channel: "msedge", screenshot: "only-on-failure" },
   globalSetup: "./tests/integration/age-runs.ts",

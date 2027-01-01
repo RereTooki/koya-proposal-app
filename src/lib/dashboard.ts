@@ -2,8 +2,8 @@
 export type Query = { search: string; status: string | null; page: number };
 
 export const MAX_SEARCH = 100;
-export const ownStatuses = ["draft", "needs_clarification", "ready_for_review", "pending_approval", "approved", "rejected"] as const;
-export const submissionStatuses = ["pending", "approved", "rejected", "superseded"] as const;
+export const ownStatuses = ["draft", "needs_clarification", "ready_for_review", "pending_approval", "approved", "rejected", "approval_withdrawn"] as const;
+export const submissionStatuses = ["pending", "approved", "rejected", "superseded", "withdrawn"] as const;
 
 type Raw = { q?: string | string[]; status?: string | string[]; page?: string | string[] };
 const first = (value: string | string[] | undefined) => (Array.isArray(value) ? value[0] : value) ?? "";

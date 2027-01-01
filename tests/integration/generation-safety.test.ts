@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import { failureMessages } from "@/lib/generation/failures";
 import { readLatestRun } from "@/lib/generation/runs";
 import { approver, audit, draft, forceExpiry, generate, type Made, other, owner, proposal, runs, stub, unchangedBy, useNewOwner, versions, waitForCall } from "./generation-helpers";
-import { admin, intake, newVisitor, saveVersion, sections, signedInUser, submittedProposal, withDatabase, type TestUser } from "./helpers";
+import { admin, intake, newVisitor, saveVersion, sections, signedInUser, submittedProposal, withDatabase, type TestUser, submitVersion } from "./helpers";
 
 describe("T28 repeated and simultaneous requests", () => {
   useNewOwner();
@@ -251,7 +251,7 @@ describe("T126 and T124", () => {
     expect(flags.filter((flag) => flag.section === "next_steps").map((flag) => flag.kind).sort()).toEqual(["discount", "duration", "guarantee", "money", "percentage"]);
     expect(flags.filter((flag) => flag.blocking).length).toBeGreaterThan(0);
     expect((await proposal(made.id)).status).toBe("needs_clarification");
-    const submit = await owner.client.rpc("submit_for_approval", { p_proposal_id: made.id, p_version_id: saved.id, p_confirmed_term_ids: [] });
+    const submit = await submitVersion(owner, made.id, saved.id, []);
     expect(submit.error?.details).toContain("OPEN_FLAG:next_steps-money");
     expect((await admin.from("approval_requests").select("id").eq("proposal_id", made.id)).data).toEqual([]);
   });

@@ -17,8 +17,15 @@ export type Source =
 /** Claude's account of the files, before it has been checked. */
 export type Evidence = {
   sources: { part: ClaudePart; document: string; claim: string; quote: string }[];
-  conflicts: { details: string; documents: string[] }[];
+  conflicts: {
+    details: string; documents: string[];
+    /** The call detail it concerns, the words in it, and the words in a file. Checked before they are shown. */
+    field: ConflictTopic; call_detail: string; quote: string;
+  }[];
 };
+
+export const conflictTopics = ["client_needs_summary", "project_scope", "goals_and_objectives", "recommended_services", "other"] as const;
+export type ConflictTopic = (typeof conflictTopics)[number];
 
 const MIN_QUOTE = 12;
 

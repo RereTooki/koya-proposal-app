@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { beforeAll, describe, expect, it } from "vitest";
-import { admin, createProposal, intake, newVisitor, saveVersion, sections, signedInUser, submittedProposal, terms, type TestUser } from "./helpers";
+import { admin, createProposal, intake, newVisitor, saveVersion, sections, signedInUser, submittedProposal, terms, type TestUser, submitVersion } from "./helpers";
 
 const tables = ["profiles", "proposals", "proposal_versions", "approval_requests", "audit_events"];
 let seller: TestUser, otherSeller: TestUser, approver: TestUser;
@@ -34,9 +34,7 @@ describe("T42 another salesperson's proposal (database level)", () => {
   it("the proposal is hidden and cannot be edited or submitted", async () => {
     expect((await otherSeller.client.from("proposals").select("id").eq("id", submitted.proposalId)).data).toEqual([]);
     expect((await saveVersion(otherSeller.id, submitted.proposalId, 2)).error?.message).toBe("NOT_FOUND");
-    const submit = await otherSeller.client.rpc("submit_for_approval", {
-      p_proposal_id: submitted.proposalId, p_version_id: submitted.versionId, p_confirmed_term_ids: [],
-    });
+    const submit = await submitVersion(otherSeller, submitted.proposalId, submitted.versionId, []);
     expect(submit.error?.message).toBe("NOT_FOUND");
   });
 });

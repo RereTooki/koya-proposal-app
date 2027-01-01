@@ -14,7 +14,7 @@ export const hashes = (sections: Record<string, string>) => Object.fromEntries(O
 export const without = (all: Record<string, string>, ...parts: string[]) => Object.fromEntries(Object.entries(all).filter(([part]) => !parts.includes(part)));
 
 export async function written(behaviour = "good", sectionBehaviour = "good", user = owner): Promise<Made> {
-  const made = await draft(behaviour, user, { ...complete, client_needs_summary: `Orders are missed. [[stub:${behaviour}]] [[section:${sectionBehaviour}]]` });
+  const made = await draft(behaviour, user, { ...complete, client_needs_summary: `Orders are missed because staff copy them by hand. [[stub:${behaviour}]] [[section:${sectionBehaviour}]]` });
   const result = await generate(made);
   expect(result.ok).toBe(true);
   return made;

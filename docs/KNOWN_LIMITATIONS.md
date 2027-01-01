@@ -2,6 +2,10 @@
 
 Position on 1 January 2027. `TEST_EVIDENCE.md` has the detail behind each statement.
 
+## Production does not have the latest safeguards
+
+The live application is the earlier release. It has none of the input check, file comparison, timeline and price warnings, confirmation dialogs or approval withdrawal. They are implemented and tested against the test database only. Migration `0010` is not on Production, and it must be released together with the new code.
+
 ## What has been tested live, and what has not
 
 | Area | Seen with the real service | Only simulated or automated |
@@ -37,6 +41,28 @@ Position on 1 January 2027. `TEST_EVIDENCE.md` has the detail behind each statem
 - An unverified quotation is flagged but does not block submission.
 - No text recognition for scanned documents.
 
+## Check on call details before generating
+
+Added on 1 January after the Production demonstrations. It is **not deployed yet**, so until it is, the live app refuses only blank needs or scope.
+
+- It is a quality gate, not proof of meaning. It counts words and looks for repetition and keyboard mashing. Real words in a senseless order, or invented words that look real, still pass and would be paid for.
+- It can refuse genuine text: needs under 5 words ("Orders are missed."), a two-word scope ("Booking portal"), or several unusual strings together. The message says what to add. The draft is kept.
+- Only common English filler words are discounted. Other languages are never checked against a dictionary, so filler in them counts as useful.
+- A file needs at least one real word. A file of numbers alone is marked as not read, and an optional field holding only "-" must be cleared or filled.
+- The rule is in the application's server code, not in the database. The database itself still refuses only blanks, and only the server's secret key can reach that function.
+- The spending and hourly limits remain the last protection.
+
+## File comparison and other safeguards (not deployed)
+
+- Conflict detection is not meaning. The rules compare values that sit beside words such as "budget" or "deadline", and a fixed list of kinds of work. Differences worded another way are missed, and a sentence can be flagged wrongly. Claude's report may catch more, but it can be wrong or silent.
+- A timeline given as a length is not compared with a date in a file.
+- The same disagreement can appear twice, once from the rules and once from Claude.
+- Patterns cannot prove that names, prices or explanations are true. A person can write a plausible reason for a real mistake, so the approver must read them.
+- The email typing-mistake list covers a few common domains only.
+- Proposals saved before these rules may need **Update the checks** before submission.
+- Withdrawal is impossible once an email was sent or its outcome is unknown, and a link or PDF already opened cannot be taken back. A withdrawn version needs a new version.
+- The new instructions to Claude and the new reply format have been tested only with the stand-in.
+
 ## Accounts and operation
 
 - Accounts are created by an administrator. There is no screen for changing or resetting a password.
@@ -55,5 +81,6 @@ Position on 1 January 2027. `TEST_EVIDENCE.md` has the detail behind each statem
 
 ## Tests and local setup
 
-- The complete automated browser suite has no clean run. The last had 105 passed, 3 failed (T46, T28, T29) and 2 left out; the three timed out on slow responses (F54). The 125 acceptance rows are a separate record.
+- The deployed version's last complete browser run had 105 passed, 3 failed and 2 left out (F54). The current code had one complete run with 116 passed and 0 failed, after the time limits were raised; the suite is still sensitive to a slow computer or network. The 125 acceptance rows are a separate record.
+- The full 244 database tests were not rerun after the final edits; the one affected file was (10 of 10).
 - The README's setup steps have not been followed from start to finish against a brand-new Supabase project.

@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import type { Browser, Page } from "@playwright/test";
-import { admin, intake, saveVersion, withDatabase } from "../integration/helpers";
+import { admin, intake, saveVersion, withDatabase, submitVersion } from "../integration/helpers";
 import { test as base, expect, signIn, type Session } from "./fixtures";
 
 // The generation screen, against the real app and database, with a pretend Claude server.
@@ -14,7 +14,7 @@ async function draft(user: Session, behaviour = "good", changes: object = {}) {
   const company = `Screen ${randomUUID().slice(0, 8)}`;
   const { data, error } = await admin.rpc("create_proposal", {
     p_actor_id: user.id, p_submission_key: randomUUID(),
-    p_intake: { ...complete, company_name: company, client_needs_summary: `Orders are missed. [[stub:${behaviour}]]`, ...changes },
+    p_intake: { ...complete, company_name: company, client_needs_summary: `Orders are missed because staff copy them by hand. [[stub:${behaviour}]]`, ...changes },
   });
   if (error) throw error;
   return { id: data[0].proposal_id as string, company };
@@ -81,7 +81,7 @@ test("T02 (simulated) keeps an unknown price and timeline unknown", async ({ pag
   await expect(gaps.getByRole("listitem").filter({ hasText: "Price" })).toBeVisible();
   const { data } = await admin.from("proposal_versions").select("id, commercial_terms").eq("proposal_id", made.id).eq("version_number", 2).single();
   expect(data!.commercial_terms).toEqual([]);
-  const submitted = await owner.client.rpc("submit_for_approval", { p_proposal_id: made.id, p_version_id: data!.id, p_confirmed_term_ids: [] });
+  const submitted = await submitVersion(owner, made.id, data!.id, []);
   expect(submitted.error?.message).toBe("NOT_READY");
 });
 
@@ -90,7 +90,7 @@ test("the button stays unavailable until the four required details are recorded"
   await page.goto(`/proposals/${made.id}`);
   await expect(generateButton(page)).toBeDisabled();
   const panel = page.getByRole("region", { name: "Generate the proposal text" });
-  await expect(panel.getByRole("listitem")).toHaveText(["Summary of the client's needs", "Project scope"]);
+  await expect(panel.getByRole("listitem")).toHaveText([/^Summary of the client's needs: Please provide more detail/, /^Project scope: The project scope is too short/]);
   await expect(page.getByText("Ready to generate.")).toHaveCount(0);
   await page.screenshot({ path: "docs/screenshots/generate-missing.png" });
 });
@@ -139,8 +139,8 @@ test("T28 repeated clicks and a second tab make one run and one call", async ({ 
   await expect(alert(second)).toContainText("already being generated");
   await second.reload();
   await expect(progress(second)).toContainText("Generation in progress");
-  await expect(done(page)).toBeVisible({ timeout: 25_000 });
-  await expect(done(second)).toBeVisible({ timeout: 25_000 });
+  await expect(done(page)).toBeVisible({ timeout: 45_000 });
+  await expect(done(second)).toBeVisible({ timeout: 45_000 });
   expect([await versionCount(made.id), await runCount(made.id), await callsFor(made.company)]).toEqual([2, 1, 1]);
 });
 
@@ -156,7 +156,7 @@ test("T29 reloading or leaving during generation loses nothing and starts nothin
   await page.goto(`/proposals/${made.id}`);
   await expect(progress(page)).toContainText("Generation in progress");
   await expect(page.getByRole("button", { name: "Generating…" })).toBeDisabled();
-  await expect(done(page)).toBeVisible({ timeout: 25_000 });
+  await expect(done(page)).toBeVisible({ timeout: 45_000 });
   await expect(textOf(page, "Introduction")).toContainText("Thank you for talking with us.");
   expect([await versionCount(made.id), await runCount(made.id), await callsFor(made.company)]).toEqual([2, 1, 1]);
 });
@@ -181,7 +181,7 @@ test("T122 an edit made during generation wins, and the screen says so", async (
   await expect.poll(() => callsFor(made.company)).toBe(1);
   const edit = await saveVersion(owner.id, made.id, 1, { p_change_kind: "intake", p_intake: { ...complete, company_name: made.company }, p_sections: {}, p_terms: [] });
   expect(edit.error).toBeNull();
-  await expect(alert(page)).toContainText("Your edit was kept.", { timeout: 25_000 });
+  await expect(alert(page)).toContainText("Your edit was kept.", { timeout: 45_000 });
   await expect(page.getByText("Version 2", { exact: true })).toBeVisible();
   expect(await versionCount(made.id)).toBe(2);
 });
@@ -206,7 +206,7 @@ test("a lost reply is recovered without generating twice", async ({ page, owner 
     await route.abort();
   });
   await generateButton(page).click();
-  await expect(done(page)).toBeVisible({ timeout: 25_000 });
+  await expect(done(page)).toBeVisible({ timeout: 45_000 });
   expect([await versionCount(made.id), await runCount(made.id), await callsFor(made.company)]).toEqual([2, 1, 1]);
 });
 
@@ -221,7 +221,7 @@ test("a request that never arrives can be repeated with the same key", async ({ 
     return online ? route.continue() : route.abort();
   });
   await generateButton(page).click();
-  await expect(alert(page)).toContainText("Nothing appears to have started.", { timeout: 25_000 });
+  await expect(alert(page)).toContainText("Nothing appears to have started.", { timeout: 45_000 });
   online = true;
   await generateButton(page).click();
   await expect(done(page)).toBeVisible({ timeout: 20_000 });
@@ -321,7 +321,7 @@ test("approvers cannot generate, and see the text of what was submitted", async 
   const made = await draft(owner);
   await saveVersion(owner.id, made.id, 1, { p_intake: { ...complete, company_name: made.company } });
   const version = await owner.client.from("proposal_versions").select("id").eq("proposal_id", made.id).eq("version_number", 2).single();
-  const submitted = await owner.client.rpc("submit_for_approval", { p_proposal_id: made.id, p_version_id: version.data!.id, p_confirmed_term_ids: ["price", "timeline"] });
+  const submitted = await submitVersion(owner, made.id, version.data!.id, ["price", "timeline"]);
   expect(submitted.error).toBeNull();
   await context.clearCookies();
   await context.addCookies(approver.cookies);
@@ -348,4 +348,48 @@ test("T22 Claude never answers: stopped at the real 240-second limit, and nothin
   const { data } = await admin.from("generation_runs").select("status, error_code, attempts, cost_micros").eq("proposal_id", made.id);
   expect(data).toEqual([{ status: "failed", error_code: "timed_out", attempts: 1, cost_micros: null }]);
   expect([await versionCount(made.id), await callsFor(made.company)]).toEqual([1, 1]);
+});
+
+test("weak details: saved as a draft, explained on the page, and refused by the server without a run or a call", async ({ page, owner }) => {
+  const made = await draft(owner, "good", { client_needs_summary: "website", project_scope: "asdfghjkl qwerty", recommended_services: "!!!!" });
+  await page.goto(`/proposals/${made.id}`);
+  await expect(generateButton(page)).toBeDisabled();
+  await expect(page.getByRole("region", { name: "Generate the proposal text" }).getByRole("listitem")).toHaveText([
+    /^Summary of the client's needs: Please provide more detail/, /^Project scope: This text appears repetitive/, /^Recommended services: This text appears repetitive/,
+  ]);
+  expect(await fitsWidth(page)).toBe(true);
+  // The button is only a convenience. The same request sent straight to the address is refused too.
+  for (const section of [null, "introduction"]) {
+    const reply = await page.request.post(`/proposals/${made.id}/generate`, { headers: { origin: "http://localhost:3100" }, data: { userId: owner.id, requestKey: randomUUID(), expectedVersion: 1, section } });
+    expect([reply.status(), (await reply.json()).code]).toEqual([422, "DETAILS_NEEDED"]);
+  }
+  expect([await runCount(made.id), await versionCount(made.id), await callsFor(made.company)]).toEqual([0, 1, 0]);
+
+  await page.goto(`/proposals/${made.id}/edit`);
+  for (const name of ["client_needs_summary", "project_scope"]) await expect(page.locator(`#${name}-hint`).locator("..")).toContainText("Needed before generating");
+  await page.locator("#client_needs_summary").fill("Clinic loses bookings because phones are busy.");
+  await page.locator("#project_scope").fill("Booking website and reception dashboard.");
+  await page.locator("#recommended_services").fill("");
+  await page.getByRole("button", { name: "Save" }).first().click();
+  await expect(page.getByText("Ready to generate.")).toBeVisible();
+  await generateButton(page).click();
+  await expect(done(page, 3)).toBeVisible({ timeout: 20_000 });
+  expect([await runCount(made.id), await callsFor(made.company)]).toEqual([1, 1]);
+});
+
+test("weak details under existing text: no section can be regenerated", async ({ page, owner }) => {
+  const made = await draft(owner);
+  await page.goto(`/proposals/${made.id}`);
+  await generateButton(page).click();
+  await expect(done(page)).toBeVisible({ timeout: 20_000 });
+  const { data } = await admin.from("proposal_versions").select("intake, sections, commercial_terms").eq("proposal_id", made.id).eq("version_number", 2).single();
+  const saved = await saveVersion(owner.id, made.id, 2, { p_intake: { ...data!.intake, project_scope: "website" }, p_sections: data!.sections, p_terms: data!.commercial_terms });
+  expect(saved.error).toBeNull();
+  await page.reload();
+  await expect(page.getByRole("button", { name: "Regenerate Deliverables" })).toBeDisabled();
+  await expect(page.getByRole("button", { name: "Edit Deliverables" })).toBeEnabled();
+  await expect(page.getByRole("button", { name: "Generate again" })).toBeDisabled();
+  const reply = await page.request.post(`/proposals/${made.id}/generate`, { headers: { origin: "http://localhost:3100" }, data: { userId: owner.id, requestKey: randomUUID(), expectedVersion: 3, section: "deliverables", replaceEdited: true } });
+  expect(reply.status()).toBe(422);
+  expect([await runCount(made.id), await versionCount(made.id), await callsFor(made.company)]).toEqual([1, 3, 1]);
 });

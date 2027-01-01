@@ -4,7 +4,7 @@ import { checkCommitments } from "../../src/lib/generation/commitments";
 import { buildTerms, writeAppParts } from "../../src/lib/generation/sections";
 import { readStoredIntake } from "../../src/lib/intake/stored";
 import { goodText } from "../claude-stub";
-import { admin, intake } from "../integration/helpers";
+import { admin, intake, submitVersion } from "../integration/helpers";
 import { test as base, expect, signIn, type Session } from "./fixtures";
 
 // Phase 3.3 on screen: the real app and database, with a pretend Claude server.
@@ -20,7 +20,7 @@ const test = base.extend<{ owner: Session }>({
 
 async function draft(user: Session, sectionBehaviour = "good") {
   const company = `Section ${randomUUID().slice(0, 8)}`;
-  const content = { ...details, company_name: company, client_needs_summary: `Orders are missed. [[section:${sectionBehaviour}]]` };
+  const content = { ...details, company_name: company, client_needs_summary: `Orders are missed because staff copy them by hand. [[section:${sectionBehaviour}]]` };
   const { data, error } = await admin.rpc("create_proposal", { p_actor_id: user.id, p_submission_key: randomUUID(), p_intake: content });
   if (error) throw error;
   return { id: data[0].proposal_id as string, company, content };
@@ -183,7 +183,7 @@ test("T127 a flag needs a written reason, and the approver reads it", async ({ p
   for (const reason of ["", "   ", "short"]) {
     await form.getByRole("textbox").fill(reason);
     await button(page, "Save reason and dismiss").click();
-    await expect(form.getByRole("alert")).toContainText("Write a reason of at least 10 characters.");
+    await expect(form.getByRole("alert")).toContainText("Explain this in a short sentence, such as who agreed it and why. Nothing was saved.");
   }
   expect((await versions(made.id)).length).toBe(2);
   await form.getByRole("textbox").fill("The director agreed this on 20 December. <b>Bold</b>");
@@ -201,7 +201,7 @@ test("T127 a flag needs a written reason, and the approver reads it", async ({ p
   await expect(page.getByRole("group", { name: "Statements to check" })).toContainText("guarantee");
 
   const version = await owner.client.from("proposal_versions").select("id").eq("proposal_id", made.id).eq("version_number", 5).single();
-  expect((await owner.client.rpc("submit_for_approval", { p_proposal_id: made.id, p_version_id: version.data!.id, p_confirmed_term_ids: ["price", "timeline"] })).error).toBeNull();
+  expect((await submitVersion(owner, made.id, version.data!.id, ["price", "timeline"])).error).toBeNull();
   await context.clearCookies();
   await context.addCookies(approver.cookies);
   await page.goto(`/proposals/${made.id}`);
@@ -287,7 +287,7 @@ test("T134 a saved change is shown even if the page's own update never arrives",
   await page.goto(`/proposals/${made.id}`);
   await page.route(/[?&]saved=/, (route) => (route.request().headers()["rsc"] ? undefined : route.continue()));
   await button(page, "Confirm this price").click();
-  await expect(saved(page, 3)).toBeVisible({ timeout: 25_000 });
+  await expect(saved(page, 3)).toBeVisible({ timeout: 45_000 });
   expect((await versions(made.id)).length).toBe(3);
 });
 

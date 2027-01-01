@@ -85,6 +85,7 @@ export async function previewDelivery(exportId: string, sender: string, replyTo:
   if (!found || found.status !== "ready") return null;
   const attach = encodedSize(found.size_bytes!) <= MAX_ENCODED_BYTES;
   return {
+    clientName: found.details.clientName, companyName: found.details.companyName, version: found.version.version_number,
     from: sender, to: found.recipient, replyTo, subject: subjectFor(found.details.companyName),
     body: bodyTemplate(found.details.clientName, found.details.salespersonName, attach).replace("{link}", "[secure link, created when you send]"),
     attachment: { filename: filenameFor(found.details.companyName, found.version.version_number), bytes: found.size_bytes!, sha256: found.sha256!, fits: attach },

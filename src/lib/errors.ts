@@ -11,6 +11,11 @@ const messages = {
   NOT_READY: "This proposal still has unresolved items, so it was not submitted.",
   CHECKLIST_INCOMPLETE: "Confirm every commercial term before submitting.",
   COMMENT_REQUIRED: "Add a comment explaining the rejection.",
+  COMMENT_TOO_SHORT: "Say what has to change, in a few words, so that the salesperson can correct it.",
+  FILES_CHANGED: "The supporting files have changed since they were compared. Nothing was changed. Reload the page. The salesperson must compare them again and submit a new version.",
+  FILES_NOT_COMPARED: "Confirm that you have compared the supporting files with the form before submitting.",
+  ALREADY_WITHDRAWN: "This approval has already been withdrawn. Nothing was changed.",
+  ALREADY_EMAILED: "An email with this version may already have reached the client, and an email cannot be recalled. The approval was not withdrawn. Contact the client instead.",
   INVALID_DECISION: "Choose approve or reject.",
   INVALID_INTAKE: "Client name and company name are required.",
   KEY_REUSED: "This form was already submitted with different content. Reload the page and try again.",
@@ -53,6 +58,8 @@ export class AppError extends Error {
 }
 
 type DatabaseError = { code?: string; message: string; details?: string | null };
+
+export const messageOf = (code: keyof typeof messages): string => messages[code];
 
 /** Turns a Supabase error into something safe to show. Unknown errors stay generic. */
 export function toAppError(error: DatabaseError): AppError {

@@ -6,6 +6,9 @@ import type { CurrentUser } from "@/lib/auth";
 import { toAppError } from "@/lib/errors";
 import { toFormValues } from "@/lib/intake/form-values";
 import { readStoredIntake } from "@/lib/intake/stored";
+import { recordCorrections, settleDetails } from "@/lib/checks/details";
+import { readFileSet } from "@/lib/checks/files";
+import type { Flag } from "@/lib/generation/commitments";
 import { afterDetailsEdit } from "@/lib/generation/after-edit";
 import { validateIntake, type Intake } from "@/lib/intake/validate";
 import { createAdminClient } from "@/lib/supabase/admin";
@@ -81,14 +84,21 @@ async function saveProposalNow(input: unknown): Promise<SaveResult> {
   if (!opened.data) return databaseFailure("save_version", { code: "P0001", message: "NOT_FOUND" });
 
   // A price or timeline that this app wrote into the text follows the new details.
-  const kept = afterDetailsEdit(opened.data, readStoredIntake(opened.data.intake), checked.intake);
+  const before = readStoredIntake(opened.data.intake);
+  const kept = afterDetailsEdit(opened.data, before, checked.intake);
+  // The form is compared with the files again. An explanation stays only if what it was about is the same.
+  const found = await readFileSet(supabase, proposalId);
+  if (!found) return failure("The supporting files could not be read, so nothing was saved. Your text is still here. Try again shortly.");
+  const earlier = (opened.data.flags ?? []) as Flag[];
+  const details = settleDetails({ intake: checked.intake, files: found.files, earlier });
+  const corrections = recordCorrections(earlier, details, before, checked.intake, found.files, user);
 
   const { error } = await createAdminClient()
     .rpc("save_version", {
       p_actor_id: user.id, p_proposal_id: proposalId, p_expected_version: expectedVersion, p_change_kind: "intake",
       p_intake: checked.intake, p_sections: kept.sections,
       p_terms: kept.terms,
-      p_sources: opened.data.sources, p_flags: kept.flags,
+      p_sources: opened.data.sources, p_flags: [...kept.flags, ...details, ...corrections],
     })
     .abortSignal(timeLimit());
   if (!error) return { ok: true, href: `/proposals/${proposalId}?saved=${expectedVersion + 1}` };

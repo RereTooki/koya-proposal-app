@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import AxeBuilder from "@axe-core/playwright";
 import type { Page } from "@playwright/test";
-import { admin, saveVersion, submittedProposal, intake } from "../integration/helpers";
+import { admin, saveVersion, submittedProposal, intake, submitVersion } from "../integration/helpers";
 import { signedEvent } from "../fixtures/webhook";
 import { test, expect, type Session } from "./fixtures";
 
@@ -17,7 +17,7 @@ async function approved(page: Page, seller: Session, approver: Session, marker =
   const saved = await saveVersion(seller.id, made.proposalId, 2, { p_intake: { ...intake, company_name: company } });
   if (saved.error) throw saved.error;
   const versionId: string = saved.data[0].version_id;
-  const submitted = await seller.client.rpc("submit_for_approval", { p_proposal_id: made.proposalId, p_version_id: versionId, p_confirmed_term_ids: ["price", "timeline"] });
+  const submitted = await submitVersion(seller, made.proposalId, versionId, ["price", "timeline"]);
   if (submitted.error) throw submitted.error;
   const version = await seller.client.from("proposal_versions").select("content_hash").eq("id", versionId).single();
   expect((await approver.client.rpc("decide_approval", { p_request_id: submitted.data, p_version_id: versionId, p_content_hash: version.data!.content_hash, p_decision: "approved", p_comment: null })).error).toBeNull();
@@ -39,7 +39,9 @@ async function confirmAndSend(page: Page) {
   const send = panel(page).getByRole("button", { name: "Send to client" });
   await expect(send).toBeDisabled();
   await panel(page).getByRole("checkbox", { name: "I have checked the recipient and the attachment" }).check();
-  await send.dblclick();
+  await send.click();
+  // Two quick presses must still send once.
+  await page.getByRole("dialog").getByRole("button", { name: "Confirm and Send" }).dblclick();
 }
 
 test("T56, T87, T89: preview, one send, Accepted, then Delivered by a signed event", async ({ page, context, seller, approver, request }) => {

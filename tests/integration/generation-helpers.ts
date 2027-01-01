@@ -24,7 +24,7 @@ export async function draft(behaviour: string, user = owner, changes: Record<str
   const company = `Gen ${randomUUID().slice(0, 8)}`;
   const { data, error } = await admin.rpc("create_proposal", {
     p_actor_id: user.id, p_submission_key: randomUUID(),
-    p_intake: { ...intake, company_name: company, client_needs_summary: `Orders are missed. [[stub:${behaviour}]]`, ...changes },
+    p_intake: { ...intake, company_name: company, client_needs_summary: `Orders are missed because staff copy them by hand. [[stub:${behaviour}]]`, ...changes },
   });
   if (error) throw error;
   return { id: data[0].proposal_id, company, user };

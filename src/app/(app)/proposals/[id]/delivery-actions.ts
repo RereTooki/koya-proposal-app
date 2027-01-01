@@ -5,6 +5,7 @@ import { retryDelivery, sendProposal, type DeliveryResult } from "@/lib/email/de
 import { resendProvider } from "@/lib/email/resend";
 import { emailSettings, replyAddress } from "@/lib/email/settings";
 import { toAppError } from "@/lib/errors";
+import { reasonProblem } from "@/lib/intake/reasons";
 import { cleanText } from "@/lib/intake/validate";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { createUserClient } from "@/lib/supabase/server";
@@ -85,6 +86,8 @@ async function recordCheckNow(input: unknown): Promise<ActionResult> {
   if (!parsed.success) return unreadable;
   const seen = cleanText(parsed.data.note);
   if (seen.includes("\0") || !seen.isWellFormed() || seen.length < 10 || seen.length > 500) return refuse("Write what you saw, in 10 to 500 characters. Nothing was saved.");
+  const problem = reasonProblem(seen, "note");
+  if (problem) return refuse(`${problem} Nothing was saved.`);
   const { error } = await createAdminClient()
     .rpc("resolve_delivery", { p_actor_id: user.id, p_delivery_id: parsed.data.deliveryId, p_outcome: parsed.data.outcome, p_note: seen }).abortSignal(timeLimit());
   note({ deliveryId: parsed.data.deliveryId, status: parsed.data.outcome, ...(error && { code: toAppError(error).code }) });

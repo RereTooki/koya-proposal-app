@@ -1,4 +1,4 @@
-import { randomBytes, randomUUID } from "node:crypto";
+import { createHash, randomBytes, randomUUID } from "node:crypto";
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import pg from "pg";
 
@@ -69,15 +69,29 @@ export function saveVersion(actorId: string, proposalId: string, expected: numbe
   });
 }
 
+/** The value the database works out for the files in use. Written again here, so that the two are compared. */
+export async function filesHash(proposalId: string): Promise<string> {
+  const { data, error } = await admin.from("materials").select("id, status, content_hash").eq("proposal_id", proposalId).is("removed_at", null).order("id");
+  if (error) throw error;
+  return createHash("sha256").update(data.map((row) => `${row.id}:${row.status}:${row.content_hash ?? ""}`).join(","), "utf8").digest("hex");
+}
+/** Submits a version as the server does, after the files were compared. */
+export async function submitVersion(user: { id: string }, proposalId: string, versionId: string, confirmed: string[] = ["price", "timeline"], changes: Record<string, unknown> = {}) {
+  const version = await admin.from("proposal_versions").select("content_hash").eq("id", versionId).single();
+  if (version.error) throw version.error;
+  return admin.rpc("submit_for_approval", {
+    p_actor_id: user.id, p_proposal_id: proposalId, p_version_id: versionId, p_content_hash: version.data.content_hash, p_confirmed_term_ids: confirmed,
+    p_files_hash: await filesHash(proposalId), p_files_compared: true, ...changes,
+  });
+}
+
 /** Creates a complete proposal and submits version 2 for approval. */
 export async function submittedProposal(owner: TestUser) {
   const proposalId = await createProposal(owner.id);
   const saved = await saveVersion(owner.id, proposalId, 1);
   if (saved.error) throw saved.error;
   const versionId: string = saved.data[0].version_id;
-  const submitted = await owner.client.rpc("submit_for_approval", {
-    p_proposal_id: proposalId, p_version_id: versionId, p_confirmed_term_ids: ["price", "timeline"],
-  });
+  const submitted = await submitVersion(owner, proposalId, versionId);
   if (submitted.error) throw submitted.error;
   const version = await owner.client.from("proposal_versions").select("content_hash").eq("id", versionId).single();
   if (version.error) throw version.error;

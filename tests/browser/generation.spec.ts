@@ -8,7 +8,7 @@ import { expect, signIn, test, type Session } from "./fixtures";
 async function draft(user: Session, behaviour = "good") {
   const company = `Route ${randomUUID().slice(0, 8)}`;
   const { data, error } = await admin.rpc("create_proposal", {
-    p_actor_id: user.id, p_submission_key: randomUUID(), p_intake: { ...intake, company_name: company, client_needs_summary: `Orders are missed. [[stub:${behaviour}]]` },
+    p_actor_id: user.id, p_submission_key: randomUUID(), p_intake: { ...intake, company_name: company, client_needs_summary: `Orders are missed because staff copy them by hand. [[stub:${behaviour}]]` },
   });
   if (error) throw error;
   return { id: data[0].proposal_id as string, company };

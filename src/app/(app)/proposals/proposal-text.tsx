@@ -14,7 +14,9 @@ type Props = {
 };
 
 /** The saved proposal text, as plain text. React escapes it, so nothing in it can run. */
-export function ProposalText({ sections, flags = [], sources = [], sectionTools = (_, text) => text, flagTools }: Props) {
+export function ProposalText({ sections, flags: all = [], sources = [], sectionTools = (_, text) => text, flagTools }: Props) {
+  // Checks on the call details and files are shown in their own card (ChecksCard).
+  const flags = all.filter((flag) => flag.section !== "details");
   const open = flags.filter((flag) => flag.status !== "dismissed");
   const dismissed = flags.filter((flag) => flag.status === "dismissed");
   return (

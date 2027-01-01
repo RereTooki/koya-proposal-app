@@ -3,6 +3,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { requireUser } from "@/lib/auth";
 import { formatDateTime, statusNames } from "@/lib/format";
+import { ChecksCard } from "../../../checks-card";
 import { IntakeDetails } from "../../../intake-details";
 import { ProposalText } from "../../../proposal-text";
 import { TermsCard } from "../../../terms-card";
@@ -42,6 +43,7 @@ export default async function VersionPage({ params }: { params: Promise<{ id: st
         <RestoreButton userId={user.id} proposalId={id} sourceVersion={version.number} currentVersion={current}
           underReview={status === "pending_approval" || status === "approved"} />
       )}
+      <ChecksCard flags={version.flags} />
       {version.hasText && <TermsCard terms={version.terms} />}
       {version.hasText && <ProposalText sections={version.sections} flags={version.flags} sources={version.sources} />}
       <IntakeDetails intake={version.intake} />

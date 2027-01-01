@@ -5,19 +5,24 @@ import { requireUser, type CurrentUser } from "@/lib/auth";
 import { formatDateTime, statusNames } from "@/lib/format";
 import { readLatestRun } from "@/lib/generation/runs";
 import { isWritten, partName, partsOf, sectionTitle } from "@/lib/generation/visible";
+import { checksAreCurrent, fieldName, ruleFlags } from "@/lib/checks/details";
+import { readFileSet } from "@/lib/checks/files";
+import { savedProblems } from "@/lib/checks/readiness";
+import { summarise } from "@/lib/checks/summary";
 import { labels, missingItems } from "@/lib/intake/validate";
 import { writeAppParts } from "@/lib/generation/sections";
 import { createUserClient } from "@/lib/supabase/server";
 import { describeChange } from "@/lib/versions";
+import { ChecksCard } from "../checks-card";
 import { IntakeDetails } from "../intake-details";
 import { ProposalText } from "../proposal-text";
 import { TermsCard } from "../terms-card";
 import { GeneratePanel, GenerationProvider } from "./generate-panel";
-import { ConfirmTerm, DismissFlag } from "./review-tools";
+import { ConfirmTerm, DismissFlag, RefreshChecks } from "./review-tools";
 import { AppSectionTools, WrittenSectionTools } from "./section-tools";
 import { GenerationUsage } from "./usage";
 import { getDecisions, getDeliveries, getDocuments, getHistory, getMaterials, getOwnProposal, getSubmissions, getSubmittedContent, readProposalId, type HistoryItem } from "./data";
-import { DecisionPanel, DocumentsPanel, SubmitPanel } from "./approval-panels";
+import { DecisionPanel, DocumentsPanel, SubmitPanel, WithdrawPanel } from "./approval-panels";
 import { MaterialsPanel } from "./materials-panel";
 import { DeliveryPanel } from "./delivery-panel";
 import { closedStatuses, previewDelivery } from "@/lib/email/delivery";
@@ -45,14 +50,25 @@ async function OwnerView({ user, proposal, saved, restoredFrom }: OwnerProps) {
   // Reading it also closes a run that was interrupted. Undefined means it could not be read.
   const latest = canGenerate ? await readLatestRun(await createUserClient(), user.id, id).catch(() => undefined) : null;
   const required = (["client_name", "company_name"] as const).filter((name) => !intake[name]);
-  const needed = [...required, ...missingItems(intake, "generate")].map((name) => labels[name as "client_name"]);
+  // The server makes the same check again before it starts anything.
+  const needed = [...required.map((name) => ({ name: labels[name], message: "This is required." })),
+    ...savedProblems(intake).map(({ field, message }) => ({ name: labels[field], message }))];
   const missing = missingItems(intake, "submit").map((item) => (item === "price" ? labels.price_type : labels[item]));
   const ids = { userId: user.id, proposalId: id };
-  const [materials, decisions, documents] = await Promise.all([getMaterials(id, proposal.sources), getDecisions(id), getDocuments(id)]);
+  const [materials, decisions, documents, deliveries, fileSet] = await Promise.all([
+    getMaterials(id, proposal.sources), getDecisions(id), getDocuments(id), getDeliveries(id), createUserClient().then((reader) => readFileSet(reader, id)),
+  ]);
   const decision = decisions.find((item) => item.versionId === proposal.versionId);
+  if (!fileSet) throw new Error("Could not load the supporting files");
+  const outdated = proposal.hasText && !checksAreCurrent(intake, fileSet.files, proposal.flags);
+  // The approver is refused too, because the files are not the ones that were compared.
+  const filesChanged = status === "pending_approval" && decision?.filesHash !== fileSet.fingerprint && (fileSet.attached.length > 0 || Boolean(decision?.filesHash));
+  const notice = !canGenerate || !proposal.hasText ? null
+    : status === "approval_withdrawn" ? { text: "The approval of this version was withdrawn. Make your corrections, or prepare the same text again as a new version. Either way it needs a new approval.", label: "Prepare a new version" }
+      : filesChanged ? { text: "The supporting files changed after this was submitted, so it cannot be approved. Updating the checks withdraws the submission and saves a new version for you to review.", label: "Update the checks" }
+        : outdated && !["pending_approval", "approved"].includes(status) ? { text: "The files or the calendar have changed since these checks were made. Update them before submitting. This saves a new version.", label: "Update the checks" } : null;
   const approved = status === "approved" ? { versionId: proposal.versionId, version: current_version } : null;
   const recorded = writeAppParts(intake);
-  const deliveries = await getDeliveries(id);
   const sendable = canGenerate && approved ? documents.find((item) => item.versionId === approved.versionId && item.status === "ready") : undefined;
   const open = sendable && !deliveries.some((item) => item.versionId === sendable.versionId && !closedStatuses.includes(item.status));
   const email = emailSettings();
@@ -60,7 +76,7 @@ async function OwnerView({ user, proposal, saved, restoredFrom }: OwnerProps) {
   return (
     // A new key after every change, so the controls start from what the server now holds.
     <GenerationProvider key={`${current_version}-${latest?.id}-${latest?.status}`} {...ids} version={current_version} latest={latest}
-      underReview={status === "pending_approval" || status === "approved"}>
+      underReview={status === "pending_approval" || status === "approved"} needed={needed}>
     <div className="space-y-6">
       {saved && (
         <p role="status" className="rounded-md border border-teal-300 bg-teal-50 px-4 py-3 font-medium text-teal-950">
@@ -75,18 +91,33 @@ async function OwnerView({ user, proposal, saved, restoredFrom }: OwnerProps) {
         </div>
       </Heading>
       <DecisionNotice status={status} decision={decision} />
-      <DocumentsPanel proposalId={id} documents={documents} approved={approved} isOwner currentApprovedVersion={approved?.version ?? null} />
+      <DocumentsPanel proposalId={id} documents={documents.filter((item) => decisions.some((entry) => entry.versionId === item.versionId && entry.status === "approved"))}
+        approved={approved} isOwner currentApprovedVersion={approved?.version ?? null} client={intake.client_name} company={intake.company_name} />
       <DeliveryPanel deliveries={deliveries} isOwner={canGenerate} unavailable={Boolean(open) && "missing" in email}
         send={preview && !("missing" in email) ? { exportId: sendable!.id, preview, localLink: email.appOrigin.startsWith("http://") } : null} />
       {canGenerate && <MaterialsPanel proposalId={id} materials={materials} />}
       {canGenerate && (
-        <GeneratePanel missing={needed} hasText={proposal.hasText} unknown={latest === undefined} />
+        <GeneratePanel hasText={proposal.hasText} unknown={latest === undefined} />
       )}
       {proposal.hasText && proposal.detailsChanged && (
         <p className="rounded-md border border-amber-300 bg-amber-50 px-4 py-3 text-amber-950">
           The call details were edited after this text was written. Timeline and Pricing follow the new details. Check the other sections, or generate again.
         </p>
       )}
+      <ChecksCard flags={proposal.hasText ? proposal.flags : ruleFlags(intake, fileSet.files)}
+        tools={canGenerate && proposal.hasText ? (flag) => (
+          <div className="mt-1 flex flex-wrap items-baseline gap-x-4">
+            <Link href={`/proposals/${id}/edit`} className="underline">Correct the form</Link>
+            <DismissFlag {...ids} flagId={flag.id} text={`${fieldName(flag.detail!.field)}: ${flag.text}`} about={flag.kind === "conflict" ? "conflict" : "warning"} />
+          </div>
+        ) : undefined}>
+        {notice && (
+          <div className="mt-3 rounded-md border border-amber-300 bg-amber-50 px-4 py-3 text-amber-950">
+            <p>{notice.text}</p>
+            <RefreshChecks {...ids} label={notice.label} />
+          </div>
+        )}
+      </ChecksCard>
       {proposal.hasText && <TermsCard terms={proposal.terms} tools={canGenerate ? (term, name) => <ConfirmTerm {...ids} term={term} name={name} /> : undefined} />}
       {proposal.hasText && (
         <ProposalText sections={proposal.sections} flags={proposal.flags} sources={proposal.sources}
@@ -100,12 +131,14 @@ async function OwnerView({ user, proposal, saved, restoredFrom }: OwnerProps) {
           <h2 className="font-medium">{missing.length > 0 ? "Needed before submission" : "All call details are recorded"}</h2>
           {missing.length > 0 && <ul className="mt-1 list-disc pl-5">{missing.map((name) => <li key={name}>{name}</li>)}</ul>}
           <p className="mt-1 text-sm">
-            {proposal.hasText ? "The price and timeline must also be confirmed, and every blocking statement corrected or dismissed with a reason." : "The proposal text has not been written yet. It is also needed before submission."}
+            {proposal.hasText ? "The price and timeline must also be confirmed, every blocking statement corrected or dismissed with a reason, and every check on the details and files settled." : "The proposal text has not been written yet. It is also needed before submission."}
           </p>
         </section>
       )}
-      {canGenerate && status === "ready_for_review" && (
-        <SubmitPanel proposalId={id} versionId={proposal.versionId} terms={proposal.terms.map((term) => ({
+      {canGenerate && status === "ready_for_review" && !outdated && (
+        // New ticks are needed whenever the version or the set of files is a different one.
+        <SubmitPanel key={`${proposal.versionId}-${fileSet.fingerprint}`} proposalId={id} versionId={proposal.versionId} contentHash={proposal.contentHash} filesHash={fileSet.fingerprint}
+          files={fileSet.attached} summary={summarise(current_version, intake, proposal.flags, fileSet.attached.map(({ filename }) => filename))} terms={proposal.terms.map((term) => ({
           id: term.id, label: term.type === "price" ? `the price. ${recorded.pricing}` : `the timeline. ${recorded.timeline}`,
         }))} />
       )}
@@ -125,6 +158,7 @@ async function ApproverView({ id, version }: { id: string; version: number }) {
   const [decisions, documents] = await Promise.all([getDecisions(id), getDocuments(id)]);
   const decision = decisions.find((item) => item.versionId === shown.version_id);
   const deliveries = (await getDeliveries(id)).filter((item) => item.versionId === shown.version_id);
+  const summary = summarise(shown.version_number, intake, flags, decision?.comparedFiles.map(({ filename, status }) => (status === "ready" ? filename : `${filename} (not readable by the app)`)) ?? []);
   return (
     <div className="space-y-6">
       <Heading company={intake.company_name} client={intake.client_name} status={shown.status} version={shown.version_number} date={`Submitted ${formatDateTime(shown.submitted_at)}`}>
@@ -149,15 +183,24 @@ async function ApproverView({ id, version }: { id: string; version: number }) {
         </nav>
       )}
       <DecisionNotice status={shown.status} decision={decision} />
-      <DocumentsPanel proposalId={id} documents={documents.filter((item) => item.versionId === shown.version_id)} isOwner={false}
+      <DocumentsPanel proposalId={id} documents={shown.status === "approved" ? documents.filter((item) => item.versionId === shown.version_id) : []} isOwner={false} client={intake.client_name} company={intake.company_name}
         approved={shown.status === "approved" ? { versionId: shown.version_id, version: shown.version_number } : null}
         currentApprovedVersion={shown.status === "approved" ? shown.version_number : null} />
       <DeliveryPanel deliveries={deliveries} isOwner={false} unavailable={false} send={null} />
+      <ChecksCard flags={flags}>
+        {decision?.comparedAt && (
+          <p className="mt-2 text-sm wrap-anywhere">The salesperson confirmed comparing these files with the form, {formatDateTime(decision.comparedAt)}: {summary.files.join(", ")}.</p>
+        )}
+      </ChecksCard>
       {hasText && <TermsCard terms={terms} />}
       {hasText && <ProposalText sections={sections} flags={flags} sources={sources} />}
       <IntakeDetails intake={intake} />
       {shown.status === "pending" && (
-        <DecisionPanel requestId={shown.request_id} versionId={shown.version_id} contentHash={contentHash} version={shown.version_number} />
+        <DecisionPanel requestId={shown.request_id} versionId={shown.version_id} contentHash={contentHash} summary={summary} />
+      )}
+      {shown.status === "approved" && (
+        <WithdrawPanel requestId={shown.request_id} versionId={shown.version_id} contentHash={contentHash} version={shown.version_number}
+          client={intake.client_name} company={intake.company_name} emailed={deliveries.some((item) => !closedStatuses.includes(item.status))} />
       )}
       <History id={id} />
     </div>
@@ -167,6 +210,17 @@ async function ApproverView({ id, version }: { id: string; version: number }) {
 function DecisionNotice({ status, decision }: { status: string; decision?: Awaited<ReturnType<typeof getDecisions>>[number] }) {
   if (status === "pending_approval") {
     return <p className="rounded-md border border-stone-300 bg-white px-4 py-3">Waiting for an approver. Changing the proposal withdraws this submission.</p>;
+  }
+  if (decision?.status === "withdrawn") {
+    return (
+      <section aria-label="Decision" className="rounded-md border border-amber-300 bg-amber-50 px-4 py-3 text-amber-950">
+        <p className="font-medium">
+          Approval of version {decision.version} withdrawn by {decision.withdrawnBy ?? "an approver"}{decision.withdrawnAt && `, ${formatDateTime(decision.withdrawnAt)}`}
+        </p>
+        <p className="mt-1 whitespace-pre-wrap wrap-anywhere">“{decision.withdrawalReason}”</p>
+        <p className="mt-1 text-sm">It was approved by {decision.approver ?? "an approver"}{decision.decidedAt && `, ${formatDateTime(decision.decidedAt)}`}. It can no longer be made into a PDF, linked or emailed.</p>
+      </section>
+    );
   }
   if (!decision || (decision.status !== "approved" && decision.status !== "rejected")) return null;
   const rejected = decision.status === "rejected";
@@ -209,12 +263,17 @@ function describe({ action, details }: HistoryItem): string {
     case "version.restored": return `${version} saved: restored from version ${details.source_version}`;
     case "approval.requested": return `${version} submitted for approval`;
     case "approval.approved": return `${version} approved`;
+    case "approval.withdrawn": return `${version}: approval withdrawn`;
+    case "files.compared": return `${version}: salesperson confirmed comparing ${(details.files as { filename: string }[]).map(({ filename }) => filename).join(", ")} with the form`;
+    case "checks.refreshed": return `${version} saved: checks on the details and files updated`;
     case "approval.rejected": return `${version} rejected`;
     case "sections.edited": return `${version} saved: ${(details.sections as string[]).map(partName).join(", ")} edited`;
     case "section.rebuilt": return `${version} saved: ${sectionTitle(String(details.section))} rebuilt from the call details`;
     case "term.confirmed": return `${version} saved: ${details.term} confirmed`;
     case "term.withdrawn": return `${version} saved: ${details.term} confirmation withdrawn`;
-    case "flag.dismissed": return `${version} saved: “${details.text}” in ${partName(String(details.section))} dismissed with a reason`;
+    case "flag.dismissed": return details.section === "details"
+      ? `${version} saved: ${details.resolution === "form_kept" ? "form value kept" : "unusual detail explained"}. ${details.text}`
+      : `${version} saved: “${details.text}” in ${partName(String(details.section))} dismissed with a reason`;
     case "generation.succeeded": return `Version ${Number(details.base_version) + 1} saved: ${sectionTitle(String(details.section))} regenerated`;
     case "generation.started": return details.section ? `Regenerating ${sectionTitle(String(details.section))} started` : "Text generation started";
     case "generation.failed": return "Text generation failed. Nothing was changed";
@@ -249,7 +308,7 @@ async function History({ id }: { id: string }) {
   const all = (await getHistory(id)).filter((item) => item.action !== "generation.succeeded" || item.details.section);
   const explained = new Set(all.flatMap(({ action, details }) =>
     action === "generation.succeeded" ? [Number(details.base_version) + 1]
-      : ["version.restored", "sections.edited", "section.rebuilt", "term.confirmed", "term.withdrawn", "flag.dismissed"].includes(action) ? [Number(details.version)] : []));
+      : ["version.restored", "sections.edited", "section.rebuilt", "term.confirmed", "term.withdrawn", "flag.dismissed", "checks.refreshed"].includes(action) ? [Number(details.version)] : []));
   const items = all.filter((item) => item.action !== "version.saved" || !explained.has(Number(item.details.version)));
   return (
     <section aria-labelledby="history" className="rounded-md border border-stone-200 bg-white p-5 sm:p-6">
@@ -258,7 +317,7 @@ async function History({ id }: { id: string }) {
         {items.map((item) => (
           <li key={item.id} className="py-2.5">
             <p>{describe(item)}</p>
-            {typeof item.details.reason === "string" && item.action === "flag.dismissed" && <p className="mt-0.5 whitespace-pre-wrap wrap-anywhere text-stone-700">“{item.details.reason}”</p>}
+            {typeof item.details.reason === "string" && ["flag.dismissed", "approval.withdrawn"].includes(item.action) && <p className="mt-0.5 whitespace-pre-wrap wrap-anywhere text-stone-700">“{item.details.reason}”</p>}
             {typeof item.details.comment === "string" && <p className="mt-0.5 whitespace-pre-wrap wrap-anywhere text-stone-700">“{item.details.comment}”</p>}
             <p className="text-sm text-stone-600">{item.actor}, {formatDateTime(item.created_at)}</p>
           </li>

@@ -10,7 +10,7 @@ import { resendProvider } from "@/lib/email/resend";
 import { emailSettings, type EmailSettings } from "@/lib/email/settings";
 import { signedEvent } from "../fixtures/webhook";
 import { startResendStub } from "../resend-stub";
-import { admin, linkRequest, intake, newVisitor, saveVersion, signedInUser, submittedProposal, withDatabase, type TestUser } from "./helpers";
+import { admin, linkRequest, intake, newVisitor, saveVersion, signedInUser, submittedProposal, withDatabase, type TestUser, submitVersion } from "./helpers";
 
 // Delivery against the real database and storage, with a pretend Resend server. No email leaves this computer.
 
@@ -49,7 +49,7 @@ async function approved(marker = "") {
     const saved = await saveVersion(owner.id, made.proposalId, 2, { p_intake: { ...intake, company_name: companyFor(marker) } });
     if (saved.error) throw saved.error;
     versionId = saved.data[0].version_id;
-    const submitted = await owner.client.rpc("submit_for_approval", { p_proposal_id: made.proposalId, p_version_id: versionId, p_confirmed_term_ids: ["price", "timeline"] });
+    const submitted = await submitVersion(owner, made.proposalId, versionId, ["price", "timeline"]);
     if (submitted.error) throw submitted.error;
     const version = await owner.client.from("proposal_versions").select("content_hash").eq("id", versionId).single();
     decision = { p_request_id: submitted.data, p_version_id: versionId, p_content_hash: version.data!.content_hash };
@@ -106,6 +106,28 @@ describe("sending the approved proposal", () => {
     for (const secret of [settings.apiKey, link[1]!, call!.body.text, intake.client_email, call!.body.attachments![0]!.content.slice(0, 40)]) {
       expect(logged.join("\n")).not.toContain(secret);
     }
+  });
+
+  it("an approval cannot be withdrawn once an email was accepted, or may have been, and one that was not sent does not prevent it", async () => {
+    const withdraw = async (made: Approved) => {
+      const { data } = await admin.from("approval_requests").select("id, content_hash").eq("version_id", made.versionId).single();
+      return approver.client.rpc("withdraw_approval", { p_request_id: data!.id, p_version_id: made.versionId, p_content_hash: data!.content_hash, p_reason: "The price was agreed differently." });
+    };
+    const sent = await approved();
+    expect(await send(sent)).toMatchObject({ ok: true });
+    expect((await withdraw(sent)).error?.message).toBe("ALREADY_EMAILED");
+    const lost = await approved("drop");
+    await send(lost);
+    expect((await only(lost)).status).toBe("unknown");
+    expect((await withdraw(lost)).error?.message).toBe("ALREADY_EMAILED");
+    const refused = await approved("reject");
+    await send(refused);
+    expect((await only(refused)).status).toBe("failed");
+    expect((await withdraw(refused)).error).toBeNull();
+    // The provider is never asked again for a version whose approval is gone.
+    const calls = stub.calls.length;
+    expect(await send(refused)).toMatchObject({ ok: false, code: "NOT_APPROVED" });
+    expect(stub.calls).toHaveLength(calls);
   });
 
   it("T56: two sends at once, and a third later, make one delivery and one request", async () => {

@@ -1,5 +1,6 @@
 import { randomUUID } from "node:crypto";
 import type { Page, Request } from "@playwright/test";
+import { submitVersion } from "../integration/helpers";
 import { test, expect, savedProposals } from "./fixtures";
 
 const newCompany = () => `Test Harbour ${randomUUID().slice(0, 8)}`;
@@ -77,9 +78,7 @@ test("T13 a price without a currency is saved as a draft and cannot be submitted
   const [proposal] = await savedProposals(seller, company);
   expect(proposal).toMatchObject({ status: "draft", current_version: 1 });
   expect(proposal!.proposal_versions[0]!.intake).toMatchObject({ proposed_timeline: "", estimated_pricing: { type: "fixed", currency: null, min_minor: 500000 } });
-  const submitted = await seller.client.rpc("submit_for_approval", {
-    p_proposal_id: proposal!.id, p_version_id: proposal!.proposal_versions[0]!.id, p_confirmed_term_ids: [],
-  });
+  const submitted = await submitVersion(seller, proposal!.id, proposal!.proposal_versions[0]!.id, []);
   expect(submitted.error?.message).toBe("NOT_READY");
   expect(submitted.error?.details).toContain("NO_CONFIRMED_PRICE");
 });

@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { beforeAll, describe, expect, it } from "vitest";
-import { admin, createProposal, intake, saveVersion, setRole, signedInUser, submittedProposal, terms, withDatabase, type TestUser } from "./helpers";
+import { admin, createProposal, intake, saveVersion, setRole, signedInUser, submittedProposal, terms, withDatabase, type TestUser, submitVersion } from "./helpers";
 
 let seller: TestUser, approver: TestUser, secondApprover: TestUser;
 
@@ -133,9 +133,7 @@ describe("saving and submitting (database level)", () => {
     const saved = await saveVersion(seller.id, id, 1, changes);
     expect(saved.error).toBeNull();
     expect(saved.data![0].status).toBe("needs_clarification");
-    const { error } = await seller.client.rpc("submit_for_approval", {
-      p_proposal_id: id, p_version_id: saved.data![0].version_id, p_confirmed_term_ids: ["price", "timeline", "discount"],
-    });
+    const { error } = await submitVersion(seller, id, saved.data![0].version_id, ["price", "timeline", "discount"]);
     expect(error?.message).toBe("NOT_READY");
     expect(error?.details).toContain(blocker);
   });
@@ -143,9 +141,7 @@ describe("saving and submitting (database level)", () => {
   it("T84 submission is refused until every term is ticked", async () => {
     const id = await createProposal(seller.id);
     const saved = await saveVersion(seller.id, id, 1);
-    const { error } = await seller.client.rpc("submit_for_approval", {
-      p_proposal_id: id, p_version_id: saved.data![0].version_id, p_confirmed_term_ids: ["price"],
-    });
+    const { error } = await submitVersion(seller, id, saved.data![0].version_id, ["price"]);
     expect(error?.message).toBe("CHECKLIST_INCOMPLETE");
     expect(error?.details).toBe("timeline");
   });

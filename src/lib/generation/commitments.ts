@@ -1,4 +1,6 @@
+import { anyMonth, day, digits, months, number, scale, scales, toNumber } from "@/lib/intake/numbers";
 import { labels, type Intake } from "@/lib/intake/validate";
+import type { CheckKind } from "@/lib/intake/warnings";
 import { hashText, type Part, type Sections } from "./sections";
 import { readSentence, splitSentences, states } from "./support";
 
@@ -8,9 +10,11 @@ import { readSentence, splitSentences, states } from "./support";
  * This detects patterns. It does not prove that a sentence is true, and it can miss a promise
  * worded in an unusual way, so a person must still read the text.
  */
-export type CommitmentKind = "money" | "percentage" | "discount" | "date" | "duration" | "delivery" | "guarantee" | "terms";
+export type CommitmentKind = CheckKind | "conflict" | "money" | "percentage" | "discount" | "date" | "duration" | "delivery" | "guarantee" | "terms";
 export type Flag = {
-  id: string; kind: CommitmentKind; section: Part; text: string;
+  id: string; kind: CommitmentKind; text: string;
+  /** "details" is a check on the call details or the supporting files, not on the proposal text. */
+  section: Part | "details";
   /** The sentence it was found in. Missing on flags saved before this was recorded. */
   sentence?: string;
   /** False only when another call detail states the same claim. Worth a look, but not invented. */
@@ -20,32 +24,19 @@ export type Flag = {
   status: "open" | "dismissed";
   /** Written by the database when a person closes the flag. */
   reason?: string; dismissed_at?: string; dismissed_by?: string; dismissed_name?: string;
+  /** How a disagreement with a file ended: the form was kept with an explanation, or was corrected. */
+  resolution?: "form_kept" | "form_corrected" | "explained";
+  /** What a check on the details is about. Only with section "details". */
+  detail?: {
+    source: "rule" | "claude"; field: string; rule: string; form_value: string;
+    /** Identifies the exact form value, so that an explanation ends when it changes. */
+    form_hash: string; form_changed?: boolean;
+    file_value?: string; excerpt?: string; quoted_from?: string; files?: { id: string; filename: string; hash: string }[];
+  };
 };
 type Found = { kind: CommitmentKind; key: string; text: string };
 
-const units = ["zero", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten", "eleven", "twelve", "thirteen", "fourteen", "fifteen", "sixteen", "seventeen", "eighteen", "nineteen"];
-const tens = ["", "", "twenty", "thirty", "forty", "fifty", "sixty", "seventy", "eighty", "ninety"];
-const small = `(?:(?:${tens.slice(2).join("|")})(?:[ -](?:${units.slice(1, 10).join("|")}))?|${[...units].reverse().join("|")}|an?(?= (?:hundred|thousand|million|billion)))`;
-const words = `(?:${small}(?:[ -](?:hundred|thousand|million|billion))*)`;
-const digits = String.raw`\d[\d,]*(?:\.\d+)?`;
-const number = `(?:${digits}|${words})`;
-const scale = String.raw`(?:\s*(?:thousand|million|billion|bn|k|m)\b)?`;
-const scales: Record<string, number> = { hundred: 1e2, thousand: 1e3, k: 1e3, million: 1e6, m: 1e6, billion: 1e9, bn: 1e9 };
-const months = "January|February|March|April|June|July|August|September|October|November|December|Jan|Feb|Mar|Apr|Jun|Jul|Aug|Sept?|Oct|Nov|Dec";
-const anyMonth = `(?:May|${months})`;
-const day = String.raw`\d{1,2}(?:st|nd|rd|th)?`;
-
 const currencyNames: [RegExp, string][] = [[/₦|ngn|naira|kobo|^n/i, "NGN"], [/£|gbp|pound|sterling|pence/i, "GBP"], [/€|eur/i, "EUR"], [/\$|usd|dollar|cent/i, "USD"]];
-
-function toNumber(text: string): number {
-  if (/^\d/.test(text)) return Number(text.replaceAll(",", ""));
-  let total = 0;
-  for (const word of text.toLowerCase().split(/[ -]/)) {
-    if (word in scales) total = (total || 1) * scales[word]!;
-    else total += word === "a" || word === "an" ? 1 : Math.max(units.indexOf(word), 0) + Math.max(tens.indexOf(word), 0) * 10;
-  }
-  return total;
-}
 
 function moneyKey(text: string): string {
   const currency = currencyNames.find(([name]) => name.test(text))?.[1] ?? "?";
@@ -93,10 +84,10 @@ function dateKey(text: string): string {
 }
 
 /** Full-width digits, unusual spaces and invisible characters must not hide a promise. */
-const plain = (text: string) => text.normalize("NFKC").replace(/[\u200B-\u200D\u2060\uFEFF\u00AD]/g, "").replace(/[^\S\n]+/g, " ");
+export const plain = (text: string) => text.normalize("NFKC").replace(/[\u200B-\u200D\u2060\uFEFF\u00AD]/g, "").replace(/[^\S\n]+/g, " ");
 
 /** Where each promise is in the text, in the order the detectors found them. */
-function locate(text: string): (Found & { start: number; end: number })[] {
+export function locate(text: string): (Found & { start: number; end: number })[] {
   const found: (Found & { start: number; end: number })[] = [];
   for (const { kind, pattern, key } of detectors) {
     for (const match of text.matchAll(pattern)) {

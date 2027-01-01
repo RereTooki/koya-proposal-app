@@ -4,7 +4,7 @@ import { afterDetailsEdit } from "@/lib/generation/after-edit";
 import { readStoredIntake } from "@/lib/intake/stored";
 import { goodText } from "../claude-stub";
 import { approver, audit, other, owner, proposal, stub, unchangedBy, versions, type Made } from "./generation-helpers";
-import { admin, newVisitor, withDatabase } from "./helpers";
+import { admin, newVisitor, withDatabase, submitVersion } from "./helpers";
 import { confirm, dismiss, edit, hashes, latest, price, saved, target, without } from "./section-helpers";
 
 // Phase 3.3: editing sections, confirming terms and dismissing flags, in the real database.
@@ -41,7 +41,7 @@ describe("T130 editing sections", () => {
     await confirm(made, 2, "price", price);
     await confirm(made, 3, "timeline", { text: "8 weeks" });
     const version = await latest(made);
-    const sent = await owner.client.rpc("submit_for_approval", { p_proposal_id: made.id, p_version_id: version.id, p_confirmed_term_ids: ["price", "timeline"] });
+    const sent = await submitVersion(owner, made.id, version.id, ["price", "timeline"]);
     expect(sent.error).toBeNull();
     await edit(made, 4, { introduction: "Changed after submission." });
     expect((await owner.client.from("approval_requests").select("status").eq("proposal_id", made.id).single()).data!.status).toBe("superseded");
@@ -136,7 +136,7 @@ describe("T127 dismissing a flag", () => {
     expect((await latest(made)).flags).toEqual(after.flags);
     const version_id = (await latest(made)).id as string;
     expect((await read()).data).toBeNull();
-    expect((await owner.client.rpc("submit_for_approval", { p_proposal_id: made.id, p_version_id: version_id, p_confirmed_term_ids: ["price", "timeline"] })).error).toBeNull();
+    expect((await submitVersion(owner, made.id, version_id, ["price", "timeline"])).error).toBeNull();
     expect(JSON.stringify((await read()).data)).toContain("Agreed in writing by the director.");
   });
   it("T133 no change to other words can remove a flag, even if the app sends an empty list", async () => {
@@ -184,7 +184,7 @@ describe("T135 to T138 support from call details, in the database", () => {
     expect(await blockers(v3.id)).not.toContain(`OPEN_FLAG:${flag}`);
     // The notes do not confirm the price or the timeline.
     expect(await blockers(v3.id)).toEqual(expect.arrayContaining(["NO_CONFIRMED_PRICE", "NO_CONFIRMED_TIMELINE"]));
-    const refused = await owner.client.rpc("submit_for_approval", { p_proposal_id: made.id, p_version_id: v3.id, p_confirmed_term_ids: ["price", "timeline"] });
+    const refused = await submitVersion(owner, made.id, v3.id, ["price", "timeline"]);
     expect(refused.error?.message).toBe("NOT_READY");
 
     // Changes that do not touch the supporting words keep the note.
@@ -224,6 +224,7 @@ describe("T48 and T121 access to the new functions", () => {
       ["rebuild_section", { p_section: "pricing", p_text: "₦1", p_terms: [], p_flags: [], p_replace_edited: true }],
       ["set_term_confirmed", { p_term_id: "price", p_value: price, p_confirmed: true, p_flags: [] }],
       ["dismiss_flag", { p_flag_id: "x", p_reason: "A perfectly good reason." }],
+      ["refresh_checks", { p_flags: [] }],
       ["start_generation", { p_request_key: randomUUID(), p_model: "claude-sonnet-5-6", p_reserve_micros: 1, p_target_section: "introduction" }],
     ];
     await unchangedBy(made, async () => {
@@ -233,7 +234,7 @@ describe("T48 and T121 access to the new functions", () => {
       }
     });
     await withDatabase(async (db) => {
-      const { rows } = await db.query("select proname from pg_proc p join pg_namespace n on n.oid = p.pronamespace where n.nspname in ('public', 'private') and proname in ('all_parts', 'target_parts', 'check_dismissals', 'merge_flags', 'open_for_change', 'conflict', 'close_run', 'hand_edited_parts', 'edit_sections') and (has_function_privilege('anon', p.oid, 'execute') or has_function_privilege('authenticated', p.oid, 'execute'))");
+      const { rows } = await db.query("select proname from pg_proc p join pg_namespace n on n.oid = p.pronamespace where n.nspname in ('public', 'private') and proname in ('all_parts', 'target_parts', 'check_dismissals', 'merge_flags', 'open_for_change', 'conflict', 'close_run', 'hand_edited_parts', 'edit_sections', 'refresh_checks', 'submit_for_approval', 'files_fingerprint', 'says_something', 'keep_decision', 'guard_generated_flags') and (has_function_privilege('anon', p.oid, 'execute') or has_function_privilege('authenticated', p.oid, 'execute'))");
       expect(rows).toEqual([]);
     });
   });

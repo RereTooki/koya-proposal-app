@@ -6,7 +6,8 @@ import { test, expect, signIn, type Session } from "./fixtures";
 // The tests share one set of records, so they run in one worker.
 test.describe.configure({ mode: "default" });
 
-const tag = `zq${randomUUID().slice(0, 8)}`;
+// Letters only. A digit here could match the numbers in the company names, and then "company 07" finds all of them.
+const tag = `zq${randomUUID().slice(0, 8).replace(/\d/g, (digit) => "ghijklmnop"[Number(digit)]!)}`;
 const script = `<script>window.hacked=1</script> ${tag}`;
 const sql = `Robert'); DROP TABLE proposals;-- ${tag}`;
 const numbered = Array.from({ length: 21 }, (_, i) => `Company ${String(i + 1).padStart(2, "0")} ${tag}`);
@@ -85,7 +86,7 @@ test("T70 and T71 markup and SQL-like text are searched as ordinary text", async
 test("T110 status filters show only that status and keep the search", async ({ page }) => {
   await open(page, owner);
   const filter = page.getByRole("navigation", { name: "Filter by status" });
-  await expect(filter.getByRole("link")).toHaveText(["All", "Draft", "Needs clarification", "Ready for review", "Pending approval", "Approved", "Rejected"]);
+  await expect(filter.getByRole("link")).toHaveText(["All", "Draft", "Needs clarification", "Ready for review", "Pending approval", "Approved", "Rejected", "Approval withdrawn"]);
   await search(page, `company 0 ${tag}`);
   await filter.getByRole("link", { name: "Draft" }).click();
   await expect(filter.getByRole("link", { name: "Draft" })).toHaveAttribute("aria-current", "true");
@@ -138,7 +139,7 @@ test("T112, T43 and T102 the approver's queue holds submitted versions only", as
   await page.goto("/dashboard");
   await expect(page.getByRole("heading", { name: "Submitted proposals" })).toBeVisible();
   await expect(page.getByRole("link", { name: "New proposal" })).toHaveCount(0);
-  await expect(page.getByRole("navigation", { name: "Filter by status" }).getByRole("link")).toHaveText(["All", "Pending approval", "Approved", "Rejected", "Superseded"]);
+  await expect(page.getByRole("navigation", { name: "Filter by status" }).getByRole("link")).toHaveText(["All", "Pending approval", "Approved", "Rejected", "Superseded", "Approval withdrawn"]);
   for (const text of [`Company 0 ${tag}`, `Unsent ${tag}`]) {
     await search(page, text);
     await expect(page.locator("#result-count")).toHaveText("No submissions match.");

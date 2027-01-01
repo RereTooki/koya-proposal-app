@@ -41,6 +41,16 @@ The evidence table taught a similar lesson. A later review found that ten test r
 
 Some things held up and one stays open. Permanent versions, price and timeline written by fixed rules, and approval by a second person mean that a mistake by the model or a late edit cannot reach a client on its own. The open item is the browser test suite: its last complete run had 105 passed, 3 failed and 2 left out. The three failures ran past their time limits on slow responses from a busy test computer. I have not established why the earlier failures happened, so the suite is not recorded as passing (F54).
 
+**After the instructor's review (added later on 1 January).** The paragraph above is my position when I first wrote it. The instructor asked what happens with meaningless input, with a file that contradicts the form, with a price or timeline that makes no business sense, and when a button is pressed by accident. I had treated validation as "is the field filled in?", and that was not enough. The lessons:
+
+- **Check before paying.** One word of gibberish could start a paid generation. Input quality is now checked on the server before any cost.
+- **Sources can disagree.** A supporting file is evidence, not decoration. Differences are now shown with both values and must be settled by a person, with the choice recorded.
+- **Valid is not the same as sensible.** A price of ₦1 or a finish before the start passes a type check. Impossible values are now refused, and unusual ones explained.
+- **State changes deserve a pause.** Approving, sending and sharing now ask first, and an approval given by mistake can be withdrawn until the client has been emailed.
+- **Rules have limits.** Patterns miss unusual wording, so the design still depends on people reading.
+
+Starting again, I would ask these questions at the beginning and design the checks with the data model, not add them after the demonstrations. These safeguards are tested in the test environment and **were not part of my Production demonstrations**; they are not yet deployed.
+
 ## 4. What edge cases did you account for, and how?
 
 The automated tests named in [TEST_EVIDENCE.md](TEST_EVIDENCE.md) cover these; most use stand-ins for Claude and Resend.

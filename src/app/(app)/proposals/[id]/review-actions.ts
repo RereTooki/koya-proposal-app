@@ -2,14 +2,18 @@
 
 import { z } from "zod";
 import type { CurrentUser } from "@/lib/auth";
+import { isDetail, settleDetails } from "@/lib/checks/details";
+import { readFileSet } from "@/lib/checks/files";
 import type { Flag } from "@/lib/generation/commitments";
 import { recheckFlags } from "@/lib/generation/recheck";
 import { readParts } from "@/lib/generation/schema";
 import { buildTerms, writeAppParts, type Term } from "@/lib/generation/sections";
-import { appSections, partsOf, sectionTitle, writtenSections } from "@/lib/generation/visible";
+import { appSections, partName, partsOf, sectionTitle, writtenSections } from "@/lib/generation/visible";
 import { currencies } from "@/lib/intake/money";
+import { reasonProblem } from "@/lib/intake/reasons";
 import { readStoredIntake } from "@/lib/intake/stored";
 import { cleanText } from "@/lib/intake/validate";
+import { looksLikeJunk } from "@/lib/intake/words";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { createUserClient } from "@/lib/supabase/server";
 import { databaseFailure, failure, signedInUser, timeLimit, type SaveFailure } from "../action-helpers";
@@ -81,6 +85,9 @@ async function saveSectionNow(input: unknown): Promise<ReviewResult> {
   const { user, request, saved, intake } = opened;
   const texts = readParts(request.texts, partsOf(request.section));
   if (!texts) return failure("Nothing was saved. Fill in every box, and keep each one within its limit.") as ReviewResult;
+
+  const junk = Object.entries(texts).find(([, text]) => looksLikeJunk(text));
+  if (junk) return failure(`Nothing was saved. ${partName(junk[0])} appears repetitive or incomplete. Review it, then save again.`) as ReviewResult;
 
   const flags = recheckFlags({ ...saved, intake }, { sections: { ...saved.sections, ...texts }, intake });
   const { data, error } = await createAdminClient()
@@ -154,5 +161,25 @@ async function dismissFlagNow(input: unknown): Promise<ReviewResult> {
   const reason = cleanText(request.reason);
   if (reason.includes("\0") || !reason.isWellFormed()) return { ok: false, message: "The reason contains a character that cannot be saved. Retype it." };
   if (reason.length > 1000) return { ok: false, message: "Keep the reason within 1,000 characters. Nothing was saved." };
+  const problem = reasonProblem(reason, "explanation");
+  if (problem) return { ok: false, message: `${problem} Nothing was saved.` };
   return run("dismiss_flag", { ...target(request, user), p_flag_id: request.flagId, p_reason: reason }, request.proposalId);
+}
+
+/**
+ * Compares the details with the files as they are now, and saves the result as a new version. Used
+ * when files were added or removed after the text was written. It settles nothing by itself.
+ */
+export async function refreshChecks(input: unknown): Promise<ReviewResult> {
+  return operation("checks.refresh", {}, () => refreshChecksNow(input));
+}
+
+async function refreshChecksNow(input: unknown): Promise<ReviewResult> {
+  const opened = await open(base, input);
+  if ("ok" in opened) return opened as ReviewResult;
+  const { user, request, saved, intake } = opened;
+  const found = await readFileSet(await createUserClient(), request.proposalId);
+  if (!found) return { ok: false, message: "The supporting files could not be read, so nothing was saved. Try again shortly." };
+  const flags = settleDetails({ intake, files: found.files, earlier: saved.flags ?? [] }).filter(isDetail);
+  return run("refresh_checks", { ...target(request, user), p_flags: flags }, request.proposalId);
 }

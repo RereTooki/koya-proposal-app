@@ -2,9 +2,13 @@ import "server-only";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { CurrentUser } from "@/lib/auth";
 import { claudeEnv, ConfigurationError } from "@/lib/env";
-import { AppError } from "@/lib/errors";
+import { AppError, messageOf } from "@/lib/errors";
 import { readStoredIntake } from "@/lib/intake/stored";
 import { labels, missingItems } from "@/lib/intake/validate";
+import { claudeFlags, settleDetails } from "@/lib/checks/details";
+import { readFileSet } from "@/lib/checks/files";
+import { savedProblems } from "@/lib/checks/readiness";
+import type { CheckFile } from "@/lib/checks/conflicts";
 import { callClaude, type CallResult, type ClaudeSettings } from "./claude";
 import { checkCommitments, type Flag } from "./commitments";
 import { failureMessages, messageFor, type FailureCode } from "./failures";
@@ -30,6 +34,7 @@ export type GenerateReply =
 /** Tests replace these with a pretend Claude server and shorter times. */
 export type Options = { claude?: ClaudeSettings; budgetMs?: number; retryWaitMs?: number; neededToRetryMs?: number };
 
+const newerVersion = "A newer version of this proposal was saved, so nothing was generated. Reload the page.";
 const refuse = (code: string, message: string): GenerateReply => ({ ok: false, code, message });
 
 function settings(): ClaudeSettings {
@@ -37,7 +42,7 @@ function settings(): ClaudeSettings {
   return { apiKey: env.ANTHROPIC_API_KEY, model: env.ANTHROPIC_MODEL, baseURL: process.env.ANTHROPIC_BASE_URL };
 }
 
-type Prompt = { system: string; user: string; parts: readonly ClaudePart[]; documents: Document[] };
+type Prompt = { system: string; user: string; parts: readonly ClaudePart[]; documents: (Document & { hash: string })[] };
 
 /** The most one call can cost. Text never has more tokens than bytes; 2,000 more covers what the API adds. */
 const largestCost = (model: ModelId, prompt: Prompt) => costMicros(model, Buffer.byteLength(prompt.system + prompt.user) + 2_000, MAX_OUTPUT_TOKENS);
@@ -59,14 +64,24 @@ export async function generateProposal(reader: SupabaseClient, user: CurrentUser
   const { proposalId, requestKey, expectedVersion, replaceEdited, section = null } = request;
   const base = await reader.from("proposal_versions").select("intake, sections, commercial_terms, flags")
     .eq("proposal_id", proposalId).eq("version_number", expectedVersion).maybeSingle();
-  if (base.error) return refuse("unavailable", "The service is unavailable, so nothing was started. Try again shortly.");
-  const intake = readStoredIntake(base.data?.intake);
+  const proposal = await reader.from("proposals").select("owner_id, current_version").eq("id", proposalId).maybeSingle();
+  if (base.error || proposal.error) return refuse("unavailable", "The service is unavailable, so nothing was started. Try again shortly.");
+  if (proposal.data?.owner_id !== user.id) return refuse("NOT_FOUND", messageOf("NOT_FOUND"));
+  // Nothing is ever written from details that could not be read and checked.
+  if (!base.data) return refuse("VERSION_CONFLICT", newerVersion);
+  const intake = readStoredIntake(base.data.intake);
+  // Before a run, a reserved cost or a call to Claude: is there enough to write from? For the whole proposal and for one
+  // section. An older version is left to the database, which starts nothing from it but can report a repeated request.
+  const problems = proposal.data.current_version === expectedVersion ? savedProblems(intake) : [];
+  if (problems.length > 0) {
+    return refuse("DETAILS_NEEDED", `Nothing was generated. ${problems.map(({ field, message }) => `${labels[field]}: ${message}`).join(" ")}`);
+  }
   const parts = section ? partsOf(section) : claudeParts;
   // Only files that were read, and are still in use. Row-level security limits them to the owner's.
-  const files = await reader.from("materials").select("id, filename, extracted_text")
-    .eq("proposal_id", proposalId).eq("status", "ready").is("removed_at", null).order("created_at").order("id");
-  if (files.error) return refuse("unavailable", "The supporting files could not be read, so nothing was started. Try again shortly.");
-  const documents: Document[] = files.data.map((file) => ({ id: file.id, filename: file.filename, text: file.extracted_text }));
+  const found = await readFileSet(reader, proposalId);
+  if (!found) return refuse("unavailable", "The supporting files could not be read, so nothing was started. Try again shortly.");
+  // A file read before unusable text was refused may still be marked as read. It is left out.
+  const documents = found.files;
   const prompt: Prompt = { system: buildSystemPrompt(parts, documents.length > 0), user: buildUserMessage(intake, parts, documents), parts, documents };
 
   // The database checks the owner, the version, the details, the limits and other active runs.
@@ -78,7 +93,7 @@ export async function generateProposal(reader: SupabaseClient, user: CurrentUser
   } catch (error) {
     if (!(error instanceof AppError)) throw error;
     if (error.code !== "UNEXPECTED") {
-      return refuse(error.code, error.code === "VERSION_CONFLICT" ? "A newer version of this proposal was saved, so nothing was generated. Reload the page." : error.message);
+      return refuse(error.code, error.code === "VERSION_CONFLICT" ? newerVersion : error.message);
     }
     log("error", "generation.failed", { proposalId, code: "start_not_confirmed", outcome: "failed" });
     return refuse("unavailable", "We could not confirm that generation started. Reload the page to see.");
@@ -91,7 +106,8 @@ export async function generateProposal(reader: SupabaseClient, user: CurrentUser
     // Null means the run was already closed, because it expired or the proposal was edited.
     if (result?.ok) {
       const sources = result.evidence ? checkEvidence(result.evidence, prompt.documents) : [];
-      await save(runId, result.text, sources, section, intake, base.data as Base, usage);
+      const reported = result.evidence ? claudeFlags(result.evidence, prompt.documents, intake) : [];
+      await save(runId, result.text, sources, section, intake, base.data as Base, usage, documents, reported);
     }
     else if (result) await failRun(runId, result.code, usage);
     logEnd(runId, proposalId, result, usage);
@@ -144,15 +160,17 @@ function record(usage: RunUsage, result: CallResult, elapsedMs: number) {
 
 type Base = { sections: Record<string, string>; commercial_terms: Term[]; flags: Flag[] };
 
-async function save(runId: string, text: Partial<ClaudeText>, sources: Source[], section: WrittenSection | null, intake: ReturnType<typeof readStoredIntake>, base: Base, usage: RunUsage) {
+async function save(runId: string, text: Partial<ClaudeText>, sources: Source[], section: WrittenSection | null, intake: ReturnType<typeof readStoredIntake>, base: Base, usage: RunUsage, files: CheckFile[], reported: Flag[]) {
   if (section) {
     // Only the new words are sent. The database adds them to the saved version, and keeps its terms.
     const flags = recheckFlags({ ...base, intake }, { sections: { ...base.sections, ...text }, intake });
-    await completeRun(runId, text, base.commercial_terms, flags, usage, sources);
+    // It also keeps every check on the details, settled or not. Anything newly reported is added.
+    await completeRun(runId, text, base.commercial_terms, [...flags, ...reported], usage, sources);
     return;
   }
   const sections = { ...text, ...writeAppParts(intake) } as Sections;
-  await completeRun(runId, sections, buildTerms(intake, base.commercial_terms), checkCommitments(sections, intake), usage, sources);
+  const details = settleDetails({ intake, files, earlier: base.flags ?? [], reported, wholeProposal: true });
+  await completeRun(runId, sections, buildTerms(intake, base.commercial_terms), [...checkCommitments(sections, intake), ...details], usage, sources);
 }
 
 /** Says what the database holds, never what this request hoped for. */

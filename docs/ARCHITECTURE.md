@@ -1,6 +1,6 @@
 # Architecture
 
-One Next.js application on Vercel. Supabase provides sign-in, the database and private file storage. Claude drafts content. Resend sends email. Everything below is built and deployed at <https://koya-proposal-app-murex.vercel.app>. The source is public at <https://github.com/RereTooki/koya-proposal-app>; secrets live only in Vercel and in ignored local files.
+One Next.js application on Vercel. Supabase provides sign-in, the database and private file storage. Claude drafts content. Resend sends email. The application is deployed at <https://koya-proposal-app-murex.vercel.app>. **The section [Safeguards not yet deployed](#safeguards-not-yet-deployed) describes newer code that is not live.** The source is public at <https://github.com/RereTooki/koya-proposal-app>; secrets live only in Vercel and in ignored local files.
 
 ## Who can do what
 
@@ -225,6 +225,34 @@ PDF export and client links never depend on email. Resend's official Node.js SDK
 **Daily task** (`/api/cron/daily`, 03:00 UTC, needs `CRON_SECRET`). Marks interrupted sends Unknown and expires interrupted generation runs, PDF creation and file reading. It calls no outside service and is safe to run repeatedly.
 
 **Limits.** 10 emails a user an hour and 90 a day for the team, under Resend Free's 100 a day and 3,000 a month.
+
+## Safeguards not yet deployed
+
+Implemented and tested against the test database on 1 January 2027. Production runs the earlier release. Migration `0010_checks_and_withdrawal.sql` and this code must be released together.
+
+**Validation** (`src/lib/intake/`). The browser and server share the rules; the server decides.
+
+| File | Job |
+|---|---|
+| `quality.ts`, `words.ts` | Is there enough real text to pay for a generation? Runs before a run is created or cost reserved |
+| `names.ts`, `dates.ts`, `timeline.ts`, `when.ts` | Refuse what cannot be true |
+| `warnings.ts`, `price-checks.ts`, `amounts.ts` | Accept what is unusual, and require an explanation before submission |
+| `reasons.ts` | Minimum content of written reasons. The database also enforces minimums |
+
+**Checks and conflicts** (`src/lib/checks/`). Warnings and disagreements with files are flags on the version with `section: "details"`, so the existing rules apply: an open one blocks submission, and a reason is kept with the person and time.
+
+1. `conflicts.ts` compares each readable file with the form: price, timeline, call date, and work that one side excludes or does not mention. Claude's reported disagreements are added, and its quotation counts only if it is in a file.
+2. Each flag is named after the exact form value, file hash and words. A changed value or file reopens it. A conflict that Claude reported stays until a person settles it.
+3. Correcting the form records "The form was changed". Keeping the form value needs a reason.
+4. `files_fingerprint` names the set of files. It is checked at submission and again at approval.
+
+**Submission.** `submit_for_approval` is now callable only by the server, which first rechecks the details, files and text. The database checks ownership, version, content hash, terms, files fingerprint and the "files compared" tick, in one locked transaction.
+
+**Confirmation.** Submit, approve, reject, withdraw, send and client link each open a dialog (`confirm-dialog.tsx`) showing what will happen. Nothing is changed until it is confirmed; the server and database still check everything.
+
+**Withdrawal.** `withdraw_approval` takes the request, version and content hash and a reason. It is for an approver who did not own or edit the proposal, and is refused once an email was sent, is being sent or is unknown. It withdraws that version's client links, sets the proposal to `approval_withdrawn` if that version is current, and writes `approval.withdrawn`. The approval is not erased; a new version and approval are needed.
+
+**Migration 0010** adds the status values `approval_withdrawn` and `withdrawn`, the change kind `checks_refresh`, columns for compared files and withdrawal, and the functions above. A trigger allows a finished decision to change only from approved to withdrawn. No existing data is changed.
 
 ## Diagnostic log
 
