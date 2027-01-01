@@ -1,0 +1,18 @@
+Greenfield Clinics: front desk requirements for the booking platform
+Fictional note prepared for a software demonstration.
+
+These points came from the reception team. Please reflect them in the design.
+
+The booking form must include a tick box labelled "I would like a quiet waiting area".
+
+The booking form must let a patient choose a preferred language: English, Yoruba, Igbo or Hausa.
+
+Each booking confirmation must show a short booking reference that reception can search for.
+
+Reception staff must be able to mark an appointment as arrived, running late or cancelled.
+
+Reception staff must be able to print the day's appointment list for their own branch.
+
+Each branch page must say whether the entrance is step-free and where visitors can park.
+
+The booking form must not ask about symptoms, diagnoses or medical history.

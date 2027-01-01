@@ -12,7 +12,7 @@ Position on 1 January 2027. `TEST_EVIDENCE.md` has the detail behind each statem
 | Claude | A small number of real runs, including one with supporting files | Timeouts, rate limits, refusals, malformed replies, spending limits |
 | Client links | Opened and withdrawn on a local copy, a Preview and Production | Expiry, which was tested by moving the date in a test database |
 | Daily task | Run by hand through Vercel on 31 December; a successful call recorded on 1 January at 03:48:50 UTC | Whether the timer or a manual Run started that call, so an unattended run is not proven |
-| Diagnostic log | Start-up lines in Vercel's logs | Every other event, checked on a local run only |
+| Diagnostic log | Start-up and the events of the 1 January demonstrations, in Vercel's logs | Events that did not happen that day, checked on a local run only |
 
 ## Email
 

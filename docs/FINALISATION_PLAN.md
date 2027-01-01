@@ -36,8 +36,8 @@ All results, including failures, are in `TEST_EVIDENCE.md`. The automated browse
 
 | Deliverable (PRD) | Where | State |
 |---|---|---|
-| Application link | The address above | Ready, with assessor accounts whose credentials are shared privately |
-| Proposal sample | `samples/sample-proposal.pdf` | To do: a new fictional-client sample from production. The current file is from the test project |
+| Application link | The address above | Added to the submission page. Assessor credentials are shared privately |
+| Proposal sample | `samples/Greenfield_Clinics_Proposal_Sample.pdf` | Made on production on 1 January; added to the submission page |
 | Testing evidence | `TEST_EVIDENCE.md` | To do: copy into the official table on the project page |
 | Loom walkthrough | `DEMO_SCRIPT.md` | To do: record. The script is ready |
 | Reflection sheet | `REFLECTION.md` | To do: owner review, and completion in the official format |

@@ -2,7 +2,7 @@
 
 **Owner:** Rerel'Oluwa Tooki · **Last updated:** 1 January 2027 · **Status:** live, invite-only
 
-**Links:** [Application](https://koya-proposal-app-murex.vercel.app) · [Source code (public)](https://github.com/RereTooki/koya-proposal-app) · [Sample proposal](samples/sample-proposal.pdf) · [Test evidence](TEST_EVIDENCE.md) · [Current status](PROJECT_STATUS.md)
+**Links:** [Application](https://koya-proposal-app-murex.vercel.app) · [Source code (public)](https://github.com/RereTooki/koya-proposal-app) · [Sample proposal](samples/Greenfield_Clinics_Proposal_Sample.pdf) · [Test evidence](TEST_EVIDENCE.md) · [Current status](PROJECT_STATUS.md)
 
 ## Purpose
 **For** Koya Talent's salespeople and the people who approve their work.

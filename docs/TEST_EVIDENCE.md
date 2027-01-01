@@ -182,6 +182,25 @@ Notes inside rows and in the run history are dated. Words such as "not deployed"
 | T120 [P0] [Live] No secret in the production page or scripts; security headers present | All checks pass | 31 Dec 01:38, live, latest run after T117: 10 of 10 checks passed, including 4 security headers and no secret in the sign-in page or its 10 scripts (4 known test and production secrets searched). An earlier run the same day also passed 10 of 10 | Yes | Step 2.7, scripts/verify-live.mjs. Covers the signed-out page and its scripts, not signed-in pages |
 | T81 [P1] Daily job run twice, and without its secret | No second effect; refused without the secret | 31 Dec: refused without and with a wrong secret; interrupted send marked Unknown; a second run changed nothing for it. 31 Dec, production: the job is registered at 03:00 UTC; without a secret and with a wrong one it answered 401. At that point no authorised run had been seen. Later that day, three authorised GET runs through Vercel on 31 Dec (13:48:17, 13:48:40, 13:56:52 UTC), each 200 from vercel-cron/1.0; the audit history held 20 entries before and after, with no unfinished work. 1 Jan, production: Vercel's request log holds one request to the daily task at 03:48:50 UTC (04:48 in Lagos) from vercel-cron/1.0, answered 200 | Yes | Vercel invocation logs. These were manual runs: on 1 Jan a run inside the 03:00 UTC hour was recorded; the log does not show whether the timer or a manual Run started it |
 
+## Production demonstrations, 1 January 2027
+
+Live use of the deployed application with fictional clients. This is extra evidence: it adds no acceptance row and changes none. Sources: the owner's report, Vercel's production log (UTC, read the same day) and the saved PDF.
+
+| What happened | Evidence | Related tests |
+|---|---|---|
+| Greenfield Clinics: text file uploaded and read | Log 14:59:59, extraction ready, 829 bytes | T03 |
+| Greenfield generated in full, twice, with the real Claude | Log 15:01 and 15:02: 15.1 and 12.3 seconds, $0.031 and $0.026 | T01 |
+| Requirements from the file appear in the proposal | Saved PDF: quiet waiting area, language choice, booking reference, reception markers | T03 |
+| Price and timeline exactly as recorded; internal note absent | Saved PDF: ₦9,500,000 (NGN), 12 weeks | T01 |
+| Unrecorded two-week delivery guarantee blocked, then removed | Owner's report; log shows two section saves before submission | T25 |
+| Approved by a separate approver account | Log 15:06:56; owner's report | T40 |
+| Final PDF created | Log 15:07:21; PDF SHA-256 `58f8c551…`, copy saved in `samples/` | T50 |
+| Emailed to `delivered@resend.dev`, with attachment | Log 15:09:27 accepted; 15:09:28 signed `email.delivered` webhook applied; owner saw Delivered | T59, T99 |
+| Harbourline Foods generated, submitted and rejected | Log 15:25 to 15:27 (8.3 seconds, $0.015); owner saw the comment | T44 |
+| A term confirmation that arrived just after the version changed was refused | Log 15:25:46, code `REFUSED`; the next confirmation succeeded | |
+
+The log's events for these actions carried outcomes and codes. This summary was copied from it; the log itself is not kept in the repository.
+
 ## Failure log
 
 Failures found while testing, including those fixed straight away.
@@ -366,4 +385,5 @@ Failures found while testing, including those fixed straight away.
 | 31 Dec | Sample logs | Built app, test project, stand-in Claude and Resend | One normal and one controlled failed run saved in `sample-logs/` |
 | 31 Dec | Clean copy without settings | Copy of the repository files | `npm ci`, lint, build, type check and unit tests passed |
 | 1 Jan | Release audit: browser suite with traces kept | Built app, Edge, test project | 105 passed, 3 failed (T46, T28, T29), 2 left out. See F54 |
-| 1 Jan | Release of `8d5da61` to production | Deployed app; account check by the owner | `verify-live.mjs` 10 of 10, run by the owner and again during the documentation review. 4 accounts, 2 of them approvers, public sign-up disabled. Vercel's logs showed start-up lines from the new logger; other events were not checked there |
+| 1 Jan | Release of `8d5da61` to production | Deployed app; account check by the owner | `verify-live.mjs` 10 of 10, run by the owner and again during the documentation review. 4 accounts, 2 of them approvers, public sign-up disabled. Vercel's logs showed start-up lines from the new logger |
+| 1 Jan | Production demonstrations | Deployed app, real Claude and Resend, fictional clients | Completed; see Production demonstrations |

@@ -47,6 +47,7 @@ The automated tests named in [TEST_EVIDENCE.md](TEST_EVIDENCE.md) cover these; m
 
 | Edge case | How it is handled |
 |---|---|
+| A salesperson approving their own work | Refused by the database. A second person reads exactly the version that will be sent, and any later change needs a new approval |
 | Missing price or timeline | Shown as "To be confirmed"; submission is blocked |
 | Invented prices, dates or promises | The app writes price and timeline; a checker flags other claims, which must be fixed or explained |
 | Instructions hidden in notes or files | Treated as data, with the reply checked and a person approving |
@@ -70,7 +71,7 @@ The application uses **Claude Sonnet 5.6** (`claude-sonnet-5-6`).
 
 - **Task complexity:** medium. Code controls the riskiest values, so the model mainly has to write clearly and follow instructions.
 - **Quality:** in a small number of real runs, price and timeline stayed as recorded, a private note did not appear, and planted instructions were ignored. One regenerated section listed more deliverables than before, so a person still reads every section.
-- **Latency:** a whole proposal took about 5 to 9 seconds, and one section about 3 seconds.
-- **Cost:** about $0.007 to $0.013 for a whole proposal and under $0.005 for a section, calculated from the API's token counts. The application and its live tests recorded about $0.08 of real usage up to 31 December. This is not the total account spend in the Anthropic Console, which was not checked.
+- **Latency:** in testing, a whole proposal took about 5 to 9 seconds and one section about 3 seconds. In the Production demonstrations a whole proposal took 8 to 15 seconds, longest with a supporting file.
+- **Cost:** about $0.007 to $0.031 for a whole proposal (the higher figures with a supporting file, in Production) and under $0.005 for a section, calculated from the API's token counts. The application and its live tests recorded about $0.08 of real usage up to 31 December, and the demonstrations added about $0.07. This is not the total account spend in the Anthropic Console, which was not checked.
 
-**Trade-off:** Sonnet costs far more than Haiku, but at about a cent a proposal we chose dependable writing over saving a fraction of that, while Opus's higher price was not justified for this task. Only Sonnet was measured, so this is a reasoned choice and not a side-by-side comparison.
+**Trade-off:** Sonnet costs far more than Haiku, but at a few cents a proposal at most we chose dependable writing over saving a fraction of that, while Opus's higher price was not justified for this task. Haiku and Opus were weighed on published price and expected fit only; the same cases were not run through them. So this is a reasoned choice and not a side-by-side comparison.

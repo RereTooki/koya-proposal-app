@@ -1,6 +1,6 @@
 # Deployment guide
 
-**Status on 1 January 2027: deployed** at <https://koya-proposal-app-murex.vercel.app>, from `main` (commit `8d5da61`), with 10 of 10 live checks passed. Migrations 0001 to 0009 are applied to production. The source is public at <https://github.com/RereTooki/koya-proposal-app>. Current position: `PROJECT_STATUS.md`; results: `TEST_EVIDENCE.md`. Sections 3 to 6 describe how the environments were **first** set up, for anyone repeating it: the empty-database expectations there do not describe production today.
+**Status on 1 January 2027: deployed** at <https://koya-proposal-app-murex.vercel.app>, from `main`. The application code was released in commit `8d5da61`, with 10 of 10 live checks passed; later commits change documents only. Migrations 0001 to 0009 are applied to production. The source is public at <https://github.com/RereTooki/koya-proposal-app>. Current position: `PROJECT_STATUS.md`; results: `TEST_EVIDENCE.md`. Sections 3 to 6 describe how the environments were **first** set up, for anyone repeating it: the empty-database expectations there do not describe production today.
 
 ## 1. How the environments are separated
 
@@ -241,4 +241,4 @@ Rolling back to a deployment from before `a1ac2de` would bring back tokens in pa
 
 ## 12. Release record: diagnostic log and reviewer documentation
 
-Released on 1 January 2027 from commit `8d5da61`. No database change and no new setting. `verify-live.mjs` passed 10 of 10, and start-up log lines appeared in Vercel's logs. Other log events have not been checked one by one in production. The client-link checks of section 11 were made on `a1ac2de` and were not repeated.
+Released on 1 January 2027 from commit `8d5da61`. No database change and no new setting. `verify-live.mjs` passed 10 of 10, and start-up log lines appeared in Vercel's logs. Other log events have not been checked one by one in production. The client-link checks of section 11 were made on `a1ac2de` and were not repeated. Later the same day, the Production demonstrations produced file, generation, approval, PDF, email and webhook events there (see `TEST_EVIDENCE.md`).

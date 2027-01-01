@@ -15,9 +15,9 @@
 
 | Item | State |
 |---|---|
-| Production | Deployed from `main`, commit `8d5da61` (Vercel deployment `dpl_7GEh41bF9VCpKLzkiTtp9BpFJCer`, Ready). A later commit of documents only will change this number |
+| Production | Deployed from `main`, commit `8362d0a` (Vercel deployment `dpl_J89PKtVomhCL2pqB1jN3To3WDT4q`, Ready). It changed documents only since `8d5da61` |
 | Database | Migrations 0001 to 0009 applied |
-| `verify-live.mjs` | 10 of 10 checks passed on 1 January |
+| `verify-live.mjs` | 10 of 10 checks passed on 1 January, on `8d5da61` |
 | Production accounts | 4, of which 2 are approvers. Public sign-up disabled (owner's account check) |
 | Assessor access | A separate salesperson account and approver account are provisioned. Credentials are shared privately, never in this repository |
 
@@ -33,7 +33,7 @@
 ## Logging
 
 - A local run writes `logs/app.log`, which Git ignores. [Normal](sample-logs/normal-run.log) and [failed](sample-logs/failed-run.log) sample runs are committed, made with fictional data and stand-ins for Claude and Resend.
-- On Vercel there is no log file: the same lines go to Vercel's console logs. Start-up lines were seen there on 1 January. Other events have not been checked one by one in Production.
+- On Vercel there is no log file: the same lines go to Vercel's console logs. On 1 January they showed start-up, file reading, generation, confirmation, editing, submission, decision, PDF, email and webhook events. Events that did not occur that day have only been checked locally.
 
 ## Test evidence
 
@@ -63,15 +63,22 @@ Vercel recorded a successful call from its scheduler's user agent on 1 January a
 
 ## Usage
 
-The application recorded about $0.08 of Claude usage up to 31 December. This is not the total spend on the Anthropic account, which was not checked.
+The application recorded about $0.08 of Claude usage up to 31 December, and the three generations in the 1 January demonstrations cost about $0.07. This is not the total spend on the Anthropic account, which was not checked.
+
+## Production demonstrations
+
+Completed on 1 January with fictional clients. Greenfield Clinics: generated from call notes and a supporting file, approved by a separate account, exported, emailed to `delivered@resend.dev` and shown as Delivered. Harbourline Foods: rejected with a comment. The [sample PDF](samples/Greenfield_Clinics_Proposal_Sample.pdf) is saved. Detail: [TEST_EVIDENCE.md](TEST_EVIDENCE.md). Both were created with the owner's salesperson account, so the assessor sees them through the approver account.
 
 ## Still to do (owner)
+
+What goes where on the submission page: [SUBMISSION_MAP.md](SUBMISSION_MAP.md).
 
 | Task | State |
 |---|---|
 | Review the wording of [REFLECTION.md](REFLECTION.md) | Not done |
 | Confirm the official reflection format and complete it | Not done |
 | Copy the test evidence into the project page's table | Not done |
-| Generate a polished sample for a new fictional client on Production, and save the PDF | Not done. [The current sample](samples/sample-proposal.pdf) is from the test project |
+| Fill in the assessor credentials privately ([template](ASSESSOR_ACCESS_TEMPLATE.md)) | Not confirmed |
+| Commit and push the sample PDF and updated documents | Not done |
 | Record the Loom walkthrough ([script](DEMO_SCRIPT.md)) | Not done |
-| Submit application link, sample, evidence, reflection, video and [one-page document](ONE_PAGE_DOCUMENTATION.md) | Not done |
+| Submit application link, sample, evidence, reflection, video and [one-page document](ONE_PAGE_DOCUMENTATION.md) | Partly: the application link and the Greenfield proposal are on the submission page |
