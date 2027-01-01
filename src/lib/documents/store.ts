@@ -4,6 +4,7 @@ import { readStoredIntake } from "@/lib/intake/stored";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { toAppError } from "@/lib/errors";
 import { renderProposal, type ProposalDocument } from "./pdf";
+import { log } from "@/lib/log";
 
 export const sha256 = (bytes: Uint8Array | string) => createHash("sha256").update(bytes).digest("hex");
 
@@ -67,7 +68,7 @@ export async function createFinalDocument(userId: string, versionId: string, { r
     bytes = await render(documentFrom(version.data.intake, version.data.sections), { draft: false });
     path = `${version.data.proposal_id}/${versionId}/${export_id}-${attempt}.pdf`;
   } catch (error) {
-    console.error("document render failed", export_id, error instanceof Error ? error.name : "unknown");
+    log("error", "document.render_failed", { exportId: export_id, errorName: error instanceof Error ? error.name : "unknown" });
     await finish({ error: "render_failed" });
     return problem("render_failed");
   }
@@ -87,7 +88,7 @@ export async function readStoredDocument(path: string, expected: string): Promis
   if (error) return { ok: false, reason: "missing" };
   const bytes = new Uint8Array(await data.arrayBuffer());
   if (sha256(bytes) !== expected) {
-    console.error("stored document does not match its record");
+    log("error", "document.altered", { code: "hash_mismatch" });
     return { ok: false, reason: "altered" };
   }
   return { ok: true, bytes };

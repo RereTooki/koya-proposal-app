@@ -5,6 +5,7 @@ import { readLatestRun } from "@/lib/generation/runs";
 import { writtenSections } from "@/lib/generation/visible";
 import { isSameSite } from "@/lib/same-site";
 import { createUserClient } from "@/lib/supabase/server";
+import { note, operation } from "@/lib/log";
 
 /** Seconds. The longest Vercel's Hobby plan allows. Next.js needs the number itself here (see src/lib/generation/limits.ts). */
 export const maxDuration = 300;
@@ -44,6 +45,10 @@ const statusFor: Record<string, number> = {
 
 /** Generates the proposal text and waits for it. Closing the browser does not lose the result: GET finds it. */
 export async function POST(request: Request, props: Props) {
+  return operation("generation.request", {}, () => generate(request, props));
+}
+
+async function generate(request: Request, props: Props) {
   // Next.js checks this for server actions, but not for routes.
   if (!isSameSite(request.headers)) return refuse(403, "WRONG_SITE", "This request did not come from the application.");
   const who = await identify(props);
@@ -57,12 +62,14 @@ export async function POST(request: Request, props: Props) {
   const body = bodySchema.safeParse(json);
   if (!body.success) return refuse(400, "INVALID_REQUEST", "The request could not be read, so nothing was generated.");
   const { userId, ...rest } = body.data;
+  note({ proposalId: who.id, section: rest.section ?? "all" });
   if (userId !== who.user.id) {
     return refuse(409, "OTHER_ACCOUNT", "You are now signed in with a different account, so nothing was generated. Reload the page.");
   }
 
   const result = await generateProposal(await createUserClient(), who.user, { proposalId: who.id, ...rest });
   if (result.ok) return answer(result.run.status === "running" ? 202 : 200, result);
+  note({ code: result.code });
   return answer(statusFor[result.code] ?? 409, result);
 }
 

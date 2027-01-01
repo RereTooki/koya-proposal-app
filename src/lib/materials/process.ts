@@ -4,13 +4,15 @@ import { toAppError } from "@/lib/errors";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { extractMaterial } from "./extract";
 import { failureReasons, type FailureReason, type FileType } from "./limits";
+import { log, note } from "@/lib/log";
 
 export type ProcessResult = { ok: true } | { ok: false; message: string };
 const timeLimit = () => AbortSignal.timeout(15_000);
 
 function explain(action: string, error: Parameters<typeof toAppError>[0]): ProcessResult {
   const { code, message } = toAppError(error);
-  if (code === "UNEXPECTED") console.error(`${action} failed`, error.code || "no response");
+  note({ code });
+  if (code === "UNEXPECTED") log("error", "database.failed", { action, code: error.code || "no_response" });
   return { ok: false, message };
 }
 
@@ -30,6 +32,7 @@ export async function processMaterial(userId: string, materialId: string): Promi
     const { data, error } = await admin.rpc("finish_extraction", { p_actor_id: userId, p_material_id: materialId, p_error_code: reason, p_text: text, p_hash: hash })
       .abortSignal(timeLimit());
     if (error) return explain("finish_extraction", error);
+    note({ status: String(data), fileType: row.data.file_type, sizeBytes: row.data.size_bytes, ...(reason && { code: reason }) });
     return data === "ready" ? { ok: true } : { ok: false, message: reason ? failureReasons[reason] : "The file was not read. See the reason beside it." };
   };
 

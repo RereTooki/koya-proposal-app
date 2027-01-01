@@ -3,6 +3,7 @@ import { getCurrentUser, type CurrentUser } from "@/lib/auth";
 import { toAppError } from "@/lib/errors";
 import type { Values } from "@/lib/intake/form-values";
 import type { FieldMessages } from "@/lib/intake/validate";
+import { log, note } from "@/lib/log";
 
 /** The version that was saved while this one was being edited. */
 export type Conflict = { version: number; savedBy: string; savedAt: string; values: Values };
@@ -25,7 +26,8 @@ export async function signedInUser(kept = "Your text is still here. "): Promise<
 
 export function databaseFailure(action: string, error: Parameters<typeof toAppError>[0]): SaveFailure {
   const { code, message } = toAppError(error);
+  note({ code });
   if (code !== "UNEXPECTED") return failure(`${message} Nothing was saved.`);
-  console.error(`${action} failed`, error.code || "no response");
+  log("error", "database.failed", { action, code: error.code || "no_response" });
   return unconfirmed;
 }

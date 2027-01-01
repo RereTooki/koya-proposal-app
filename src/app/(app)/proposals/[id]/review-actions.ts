@@ -13,6 +13,7 @@ import { cleanText } from "@/lib/intake/validate";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { createUserClient } from "@/lib/supabase/server";
 import { databaseFailure, failure, signedInUser, timeLimit, type SaveFailure } from "../action-helpers";
+import { note, operation } from "@/lib/log";
 
 /** The words someone else saved in this section, so the two can be compared. */
 export type SectionConflict = { version: number; savedBy: string; savedAt: string; texts: Record<string, string> };
@@ -46,6 +47,7 @@ async function open<T extends Request>(schema: z.ZodType<T>, input: unknown, kep
   const parsed = schema.safeParse(input);
   if (!parsed.success) return failure("The request could not be read, so nothing was saved.");
   const request = parsed.data;
+  note({ proposalId: request.proposalId, version: request.expectedVersion });
   if (request.userId !== user.id) {
     return failure(`You are now signed in as ${user.full_name}, but this page was opened by a different account. Nothing was saved.`);
   }
@@ -69,6 +71,10 @@ async function run(name: string, args: Record<string, unknown>, proposalId: stri
 
 /** Saves one section's words as a new version. Every other section is copied by the database. */
 export async function saveSection(input: unknown): Promise<ReviewResult> {
+  return operation("section.save", {}, () => saveSectionNow(input));
+}
+
+async function saveSectionNow(input: unknown): Promise<ReviewResult> {
   const kept = "Your text is still here. ";
   const opened = await open(saveSchema, input, kept);
   if ("ok" in opened) return opened as ReviewResult;
@@ -100,6 +106,10 @@ export async function saveSection(input: unknown): Promise<ReviewResult> {
 
 /** Writes Timeline or Pricing again from the call details. Claude is not involved. */
 export async function rebuildSection(input: unknown): Promise<ReviewResult> {
+  return operation("section.rebuild", {}, () => rebuildSectionNow(input));
+}
+
+async function rebuildSectionNow(input: unknown): Promise<ReviewResult> {
   const opened = await open(rebuildSchema, input);
   if ("ok" in opened) return opened as ReviewResult;
   const { user, request, saved, intake } = opened;
@@ -114,6 +124,10 @@ export async function rebuildSection(input: unknown): Promise<ReviewResult> {
 
 /** Confirms the recorded price or timeline, or withdraws that. */
 export async function setTermConfirmed(input: unknown): Promise<ReviewResult> {
+  return operation("term.confirm", {}, () => setTermConfirmedNow(input));
+}
+
+async function setTermConfirmedNow(input: unknown): Promise<ReviewResult> {
   const opened = await open(termSchema, input);
   if ("ok" in opened) return opened as ReviewResult;
   const { user, request, saved, intake } = opened;
@@ -130,6 +144,10 @@ export async function setTermConfirmed(input: unknown): Promise<ReviewResult> {
 
 /** Closes one blocking flag. The database refuses it without a written reason. */
 export async function dismissFlag(input: unknown): Promise<ReviewResult> {
+  return operation("flag.dismiss", {}, () => dismissFlagNow(input));
+}
+
+async function dismissFlagNow(input: unknown): Promise<ReviewResult> {
   const opened = await open(dismissSchema, input);
   if ("ok" in opened) return opened as ReviewResult;
   const { user, request } = opened;

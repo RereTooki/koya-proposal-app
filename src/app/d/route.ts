@@ -2,6 +2,7 @@ import { isLinkToken } from "@/lib/client-link";
 import { filenameFor, readStoredDocument, sha256 } from "@/lib/documents/store";
 import { isSameSite } from "@/lib/same-site";
 import { createAdminClient } from "@/lib/supabase/admin";
+import { note, operation } from "@/lib/log";
 
 // Referrer-Policy and Content-Security-Policy for these addresses are set in next.config.ts.
 const headers = { "cache-control": "no-store", "x-robots-tag": "noindex, nofollow", "referrer-policy": "no-referrer" };
@@ -40,17 +41,31 @@ export function GET() {
  * link takes effect at once. The token is never logged.
  */
 export async function POST(request: Request) {
+  return operation("client_link.open", {}, () => serve(request));
+}
+
+async function serve(request: Request) {
   if (!isSameSite(request.headers)) return plain(403, "This request was refused.");
   if (!request.headers.get("content-type")?.startsWith("application/json") || Number(request.headers.get("content-length") ?? 0) > 1000) return invalid();
   const body: unknown = await request.json().catch(() => null);
   const token = (body as { token?: unknown } | null)?.token;
-  if (!isLinkToken(token)) return invalid();
+  if (!isLinkToken(token)) {
+    note({ code: "invalid_link" });
+    return invalid();
+  }
   const { data, error } = await createAdminClient().from("client_links")
     .select("expires_at, revoked_at, export:exports(status, storage_path, sha256, version:proposal_versions(version_number, intake))")
     .eq("token_hash", sha256(token)).maybeSingle();
   if (error) return plain(503, "The document is unavailable just now. Try again shortly.");
-  if (!data) return invalid();
-  if (data.revoked_at || Date.parse(data.expires_at) <= Date.now()) return plain(410, "This link has expired or been withdrawn. Ask your contact at Koya Talent for a new one.");
+  if (!data) {
+    note({ code: "unknown_link" });
+    return invalid();
+  }
+  if (data.revoked_at || Date.parse(data.expires_at) <= Date.now()) {
+    note({ code: data.revoked_at ? "withdrawn" : "expired" });
+    return plain(410, "This link has expired or been withdrawn. Ask your contact at Koya Talent for a new one.");
+  }
+  note({ version: (data.export as unknown as { version: { version_number: number } }).version.version_number });
   const document = data.export as unknown as { status: string; storage_path: string; sha256: string; version: { version_number: number; intake: { company_name?: string } } };
   if (document.status !== "ready") return invalid();
   const stored = await readStoredDocument(document.storage_path, document.sha256);

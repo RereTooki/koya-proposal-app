@@ -11,6 +11,7 @@ import { validateIntake, type Intake } from "@/lib/intake/validate";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { createUserClient } from "@/lib/supabase/server";
 import { databaseFailure, failure, signedInUser, timeLimit, type SaveFailure, type SaveResult } from "./action-helpers";
+import { log, note, operation } from "@/lib/log";
 
 // userId is only compared with the real session, to notice a change of account. It grants nothing.
 const formSchema = z.object({ userId: z.uuid(), values: z.record(z.string(), z.unknown()) });
@@ -34,6 +35,10 @@ function checkForm(user: CurrentUser, form: z.infer<typeof formSchema>): SaveFai
 }
 
 export async function createProposal(input: unknown): Promise<SaveResult> {
+  return operation("proposal.create", {}, () => createProposalNow(input));
+}
+
+async function createProposalNow(input: unknown): Promise<SaveResult> {
   const user = await signedInUser();
   if ("ok" in user) return user;
   if (user.role !== "salesperson") return failure("Only salespeople can create proposals. Nothing was saved.");
@@ -49,11 +54,16 @@ export async function createProposal(input: unknown): Promise<SaveResult> {
     return failure("An earlier version of this form was already saved, and is on your dashboard. These newer changes are not saved. Copy them, then add them by editing that proposal.");
   }
   if (error) return databaseFailure("create_proposal", error);
+  note({ proposalId: data[0].proposal_id });
   return { ok: true, href: `/dashboard?created=${data[0].proposal_id}` };
 }
 
 /** Saves an edit as a new version. The database refuses it if anything newer was saved first. */
 export async function saveProposal(input: unknown): Promise<SaveResult> {
+  return operation("proposal.save_version", {}, () => saveProposalNow(input));
+}
+
+async function saveProposalNow(input: unknown): Promise<SaveResult> {
   const user = await signedInUser();
   if ("ok" in user) return user;
   const request = saveSchema.safeParse(input);
@@ -61,6 +71,7 @@ export async function saveProposal(input: unknown): Promise<SaveResult> {
   const checked = checkForm(user, request.data);
   if ("ok" in checked) return checked;
   const { proposalId, expectedVersion } = request.data;
+  note({ proposalId, version: expectedVersion });
 
   // Everything this form does not edit is carried over from the version being edited.
   const supabase = await createUserClient();
@@ -105,11 +116,16 @@ export async function saveProposal(input: unknown): Promise<SaveResult> {
  * request if anything newer was saved since the page was opened. A repeat finds the first result.
  */
 export async function restoreVersion(input: unknown): Promise<SaveResult> {
+  return operation("proposal.restore_version", {}, () => restoreVersionNow(input));
+}
+
+async function restoreVersionNow(input: unknown): Promise<SaveResult> {
   const user = await signedInUser("");
   if ("ok" in user) return user;
   const request = restoreSchema.safeParse(input);
   if (!request.success) return failure("The request could not be read, so nothing was restored.");
   const { userId, proposalId, sourceVersion, expectedVersion } = request.data;
+  note({ proposalId, version: expectedVersion });
   if (userId !== user.id) {
     return failure(`You are now signed in as ${user.full_name}, but this page was opened by a different account. Nothing was restored.`);
   }
@@ -123,7 +139,7 @@ export async function restoreVersion(input: unknown): Promise<SaveResult> {
   if (error) {
     const { code, message } = toAppError(error);
     if (code !== "UNEXPECTED") return failure(`${message} Nothing was restored.`);
-    console.error("restore_version failed", error.code || "no response");
+    log("error", "database.failed", { action: "restore_version", code: error.code || "no_response" });
     return failure("We could not confirm that this was restored. Try again: it will not be restored twice.");
   }
   const { restored_version, outcome } = data[0] as { restored_version: number; outcome: string };

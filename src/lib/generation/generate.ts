@@ -16,6 +16,7 @@ import { beginAttempt, completeRun, failRun, readRun, startRun, type Run, type R
 import { checkEvidence, type Document, type Source } from "./sources";
 import { buildTerms, claudeParts, writeAppParts, type ClaudePart, type ClaudeText, type Sections, type Term } from "./sections";
 import { partsOf, type WrittenSection } from "./visible";
+import { log } from "@/lib/log";
 
 export type GenerateRequest = { proposalId: string; requestKey: string; expectedVersion: number; replaceEdited: boolean;
   /** One section to write again. Null for the whole proposal. */
@@ -51,7 +52,7 @@ export async function generateProposal(reader: SupabaseClient, user: CurrentUser
     claude = options.claude ?? settings();
   } catch (error) {
     if (!(error instanceof ConfigurationError)) throw error;
-    console.error(error.message);
+    log("error", "generation.not_configured", { code: "not_configured", missing: error.variables });
     return refuse("not_configured", failureMessages.not_configured);
   }
 
@@ -79,11 +80,12 @@ export async function generateProposal(reader: SupabaseClient, user: CurrentUser
     if (error.code !== "UNEXPECTED") {
       return refuse(error.code, error.code === "VERSION_CONFLICT" ? "A newer version of this proposal was saved, so nothing was generated. Reload the page." : error.message);
     }
-    console.error("start_generation failed");
+    log("error", "generation.failed", { proposalId, code: "start_not_confirmed", outcome: "failed" });
     return refuse("unavailable", "We could not confirm that generation started. Reload the page to see.");
   }
 
   const usage: RunUsage = { measuredAttempts: 0, elapsedMs: 0 };
+  log("info", "generation.started", { runId, proposalId, version: expectedVersion, section: section ?? "all", model: claude.model });
   try {
     const result = await callWithOneRetry(runId, claude, prompt, usage, options);
     // Null means the run was already closed, because it expired or the proposal was edited.
@@ -92,13 +94,22 @@ export async function generateProposal(reader: SupabaseClient, user: CurrentUser
       await save(runId, result.text, sources, section, intake, base.data as Base, usage);
     }
     else if (result) await failRun(runId, result.code, usage);
+    logEnd(runId, proposalId, result, usage);
     return await reply(reader, runId, intake);
   } catch {
-    console.error("generation could not be recorded", runId);
+    log("error", "generation.failed", { runId, proposalId, code: "not_recorded", outcome: "failed" });
     // Only an unfinished run is changed by this. If the text was in fact saved, that stands.
     await failRun(runId, "internal_error", usage).catch(() => undefined);
     return await reply(reader, runId, intake).catch(() => refuse("unavailable", "We could not confirm the result. Reload the page to see it."));
   }
+}
+
+function logEnd(runId: string, proposalId: string, result: CallResult | null, usage: RunUsage) {
+  const ok = result?.ok === true;
+  log(ok ? "info" : "warn", ok ? "generation.completed" : "generation.failed", {
+    runId, proposalId, outcome: ok ? "ok" : "failed", ...(!ok && { code: result ? result.code : "run_already_closed" }),
+    durationMs: usage.elapsedMs, inputTokens: usage.inputTokens, outputTokens: usage.outputTokens, costMicros: usage.costMicros,
+  });
 }
 
 async function callWithOneRetry(runId: string, claude: ClaudeSettings, prompt: Prompt, usage: RunUsage, options: Options): Promise<CallResult | null> {
@@ -111,7 +122,7 @@ async function callWithOneRetry(runId: string, claude: ClaudeSettings, prompt: P
     const result = await callClaude(claude, prompt.system, prompt.user, prompt.parts, remaining(), prompt.documents.length > 0);
     record(usage, result, performance.now() - startedAt);
     if (result.ok) return result;
-    console.error("claude call failed", JSON.stringify({ run: runId, attempt, code: result.code, request: result.requestId ?? null }));
+    log("warn", "generation.attempt_failed", { runId, attempt, code: result.code, requestRef: result.requestId ?? null });
 
     const wait = result.waitSeconds === undefined ? retryWaitMs : result.waitSeconds * 1000;
     if (attempt === 2 || !result.retry || remaining() - wait < neededToRetryMs) return result;

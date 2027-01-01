@@ -1,28 +1,74 @@
-# Reflection (draft for the owner to review and rewrite in their own voice)
+# Reflection: Week 3 AI proposal application
 
-## 1. What clarifying questions would you ask when assigned this project?
-Who may approve, and may they approve their own work? Can a proposal be approved without a price, or with a range? Which currencies? What happens when a proposal changes after approval? Should the client get a link, an attachment or both, and for how long should a link work? Which promises may a salesperson make? How long must client data be kept?
+## 1. In a business setting, what clarifying questions would you ask when assigned this project?
 
-## 2. What was the most significant challenge, and what was its root cause?
-Keeping each person's view to exactly what they were allowed to see. The automated tests passed, yet the approver's dashboard showed the status of later drafts that had never been submitted. The root cause was one table holding both shared facts and private, changing ones, while the tests checked that draft text was hidden and not the summary row. Approvers now read only what was submitted.
+Each answer would change how the system is built.
 
-## 3. What would you do differently to make it more robust or efficient?
-Design who sees what, and what each failure looks like, before building screens; and have browser tests load every page after every action from the first phase. A later fault was found only that way: an email was sent and recorded, but the page then failed to load.
+- **Who may approve, and may they approve their own work?** It decides the roles and database rules.
+- **May a proposal go out without a price, or with a range?** It decides what blocks submission.
+- **Which currencies, and is conversion ever allowed?** It decides how money is stored and shown.
+- **What happens if it changes after approval?** It decides whether approval belongs to a proposal or to one exact version.
+- **Link, attachment or both? How long should a link work, and who can withdraw it?** It decides what a leaked link can do.
+- **Who may promise discounts or guarantees?** It decides what the app flags.
+- **Where may client information travel?** Call notes go to Anthropic and the proposal to Resend, so someone must accept that.
+- **Who is told when something fails, and who reads the logs?** A failure nobody sees is not handled.
+- **May two proposals exist for the same client?** The app stops a double submission but does not warn about a second proposal.
+- **How long is client data kept?** The history is currently permanent.
+
+Where no one could answer, the project worked from an assumption, such as that a different person must approve.
+
+## 2. What was the most significant challenge you faced, and what was its root cause?
+
+The most significant was a security problem in client links, found on the deployed application.
+
+**How it was found.** One test (T95) asked for proof that no secret appears in logs. The automated tests passed, because they captured what our own code writes. When we read Vercel's production logs, they recorded the full address of each request, and a client link's secret token was part of that address. A made-up token showed this clearly.
+
+**The risk.** Anyone with access to the Vercel project could copy a logged link and open the client's proposal until it expired or was withdrawn.
+
+**Root cause.** We treated the link as safe because our application never logged it. The design did not consider what the hosting platform records.
+
+**The fix.** The token now comes after `#` in the address, which browsers never send to a server. The page reads it, clears it from the address bar and sends it in the body of a request to the same site. Old-style addresses are refused and not redirected, because a redirect would still log them.
+
+**Checking it.** The first Preview check found a second fault: the page could not load the document behind Vercel's Preview protection, because it sent no cookies. After fixing that, the PDF displayed and downloaded, bad links were refused and the logs were clean. On Production, we withdrew all three old links, since their tokens were already logged, then opened a new one. The downloaded file matched the approved PDF, the link was refused after withdrawal, and the logs held no real token.
+
+## 3. If you were to start again with your current knowledge, what one thing would you do differently?
+
+I would deploy early and check complete user journeys there from the start, including what the platform records, instead of leaving deployment checks to the end.
+
+Writing tests first helped: a test written for an approver seeing unsent details showed that the audit history had the same fault. But a passing build and passing tests only prove what they were written to check. An email was once sent and recorded while the page then failed to load. PDF tests passed while the layout was broken. The link token problem only appeared in production logs. A security review of where each secret travels, together with an early deployment, would have found that one before any real link existed.
+
+The evidence table taught a similar lesson. A later review found that ten test rows had been overwritten with another test's result, probably by a broad find-and-replace, although every row still said Passed. They were restored from the Git history (F53). I would check that the contents of a record are right, not only its totals.
 
 ## 4. What edge cases did you account for, and how?
-- **Missing price or timeline:** shown as "To be confirmed", and submission is blocked.
-- **Invented terms or promises:** the app writes price and timeline; a checker flags the rest.
-- **Instructions hidden in notes or files:** treated as data; one live test changed nothing.
-- **Unreadable files and conflicting files:** marked not read; the conflict is shown with both names.
-- **Editing after approval, stale tabs, two approvals at once:** versions, content hashes and database locks.
-- **Double-click and lost replies when sending:** one delivery per version, an idempotency key, no automatic retry.
-- **Expired sessions and two people editing:** text is kept, and the older save is refused.
-- **Failures in PDF, storage, logging or database:** nothing is reported as done unless it was.
 
-## Claude model selection
+The automated tests named in [TEST_EVIDENCE.md](TEST_EVIDENCE.md) cover these; most use stand-ins for Claude and Resend.
+
+| Edge case | How it is handled |
+|---|---|
+| Missing price or timeline | Shown as "To be confirmed"; submission is blocked |
+| Invented prices, dates or promises | The app writes price and timeline; a checker flags other claims, which must be fixed or explained |
+| Instructions hidden in notes or files | Treated as data, with the reply checked and a person approving |
+| Unreadable or conflicting files | Marked as not read; a reported conflict names both files |
+| Editing after approval | The new version needs a new approval |
+| Two people editing, or a stale approval tab | The older action is refused and typed text is kept |
+| Double-click or lost reply when sending | One live delivery per version and a repeat-safe key; no automatic resend |
+| Bounced or failed email | Shown as such; the same version can be sent again, and a new address needs a new approval |
+| Expired session while typing | The text stays and can be saved after signing in |
+| PDF, storage, logging or database failure | Nothing is reported as done unless it was |
+| Withdrawn or expired client link | Refused at once, because the app serves the file itself |
+
+## Model selection
+
+The application uses **Claude Sonnet 5.6** (`claude-sonnet-5-6`).
+
 | | Claude Sonnet 5.6 (chosen) | Claude Opus 5.6 | Claude Haiku 5.5 |
 |---|---|---|---|
-| Input / output per million tokens | $2 / $10 | $4 / $20 | $0.10 / $0.50 up to 100,000 input tokens |
-| Why or why not | Structured business writing from supplied facts, at moderate cost | Stronger reasoning than this task appears to need, at twice the price | Much cheaper; not tested here, so not chosen |
+| Input / output price per million tokens | $2 / $10 | $4 / $20 | $0.10 / $0.50, for prompts up to 100,000 tokens |
+| Fit | Structured business writing from supplied facts, at moderate cost | Stronger reasoning than this task appears to need, at twice the price | Much cheaper and likely faster; not tested here |
 
-The task is of medium difficulty: code controls the riskiest values, so the model mainly has to write well and follow instructions. Measured on 31 December: a whole proposal took 6 to 9 seconds and cost $0.007 to $0.013; one section about 3 seconds and under $0.005. Total real spend $0.07. Only Sonnet was measured, so this is a reasoned choice, not a comparison.
+- **Task complexity:** medium. Code controls the riskiest values, so the model mainly has to write clearly and follow instructions.
+- **Quality:** in a small number of real runs, price and timeline stayed as recorded, a private note did not appear, and planted instructions were ignored. One regenerated section listed more deliverables than before, so a person still reads every section.
+- **Latency:** a whole proposal took about 5 to 9 seconds, and one section about 3 seconds.
+- **Cost:** about $0.007 to $0.013 for a whole proposal and under $0.005 for a section, calculated from the API's token counts. The application and its live tests recorded about $0.08 of real usage up to 31 December. This is not the total account spend in the Anthropic Console, which was not checked.
+
+**Trade-off:** Sonnet costs far more than Haiku, but at about a cent a proposal we chose dependable writing over saving a fraction of that, while Opus's higher price was not justified for this task. Only Sonnet was measured, so this is a reasoned choice and not a side-by-side comparison.

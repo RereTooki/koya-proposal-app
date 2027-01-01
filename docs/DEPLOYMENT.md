@@ -1,6 +1,6 @@
 # Deployment guide
 
-**Status on 31 December 2026: deployed and verified** at <https://koya-proposal-app-murex.vercel.app>. Tests T115 to T120 passed; T115 to T118 include manual testing by the user. Results are in `TEST_EVIDENCE.md`. The production database holds two accounts and one deliberate record, `Deployment check - please ignore`, which is kept. This covers Phase 2 only: generation, approval, PDF, uploads and email are not built yet.
+**Status on 31 December 2026: deployed** at <https://koya-proposal-app-murex.vercel.app>, from `main` (commit `a1ac2de`). Migrations 0001 to 0009 are applied to production. Results are in `TEST_EVIDENCE.md`. Sections 3 to 6 describe how the environments were first set up, for anyone repeating it.
 
 ## 1. How the environments are separated
 
@@ -15,26 +15,28 @@ GitHub holds no secrets. Every `.env` file except `.env.example` is ignored by G
 
 ## 2. Environment variables
 
-The app reads exactly three (`src/lib/env.ts`):
+Set these in Vercel. Names only are listed here; never write a value into this repository.
 
-| Name | In Vercel | Where to find it in Supabase |
+| Name | Environments | Notes |
 |---|---|---|
-| `NEXT_PUBLIC_SUPABASE_URL` | Ordinary value. Safe in the browser | **Connect** button at the top of the project |
-| `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` | Ordinary value. Safe in the browser | **Project Settings > API Keys**, starts `sb_publishable_` |
-| `SUPABASE_SECRET_KEY` | **Secret** (or "Sensitive"). Server only | **Project Settings > API Keys**, starts `sb_secret_` |
+| `NEXT_PUBLIC_SUPABASE_URL` | Production, Preview | Safe in the browser. Supabase **Connect** |
+| `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` | Production, Preview | Safe in the browser. **Project Settings > API Keys** |
+| `SUPABASE_SECRET_KEY` | Production, Preview | **Sensitive.** Server only |
+| `ANTHROPIC_API_KEY` | Production | **Sensitive.** Server only |
+| `ANTHROPIC_MODEL` | Production | A model listed with its price in `src/lib/generation/models.ts` |
+| `APP_URL` | Production | The production address, used in emailed links |
+| `RESEND_API_KEY` | Production | **Sensitive.** A sending-only key for the sending subdomain |
+| `EMAIL_FROM` | Production | An address at `mail.reretooki.com` |
+| `EMAIL_DOMAIN_VERIFIED` | Production | `true` only once Resend shows the domain verified |
+| `EMAIL_REPLY_TO` | Production | Optional. Used when the salesperson's address is a made-up one |
+| `RESEND_WEBHOOK_SECRET` | Production | **Sensitive.** From the Resend webhook page |
+| `CRON_SECRET` | Production | **Sensitive.** At least 16 characters; 32 or more is better |
 
-On your computer only, never in Vercel:
+Preview holds only the three Supabase names, with **test** project values, so a preview cannot generate, send or reach production.
 
-| Name | Used by |
-|---|---|
-| `SUPABASE_DB_URL` | Migrations and backup |
-| `ALLOW_TEST_DATA` | Automated tests, in `.env.local` only |
+On your computer only, never in Vercel: `SUPABASE_DB_URL` (migrations and backup) and `ALLOW_TEST_DATA` (automated tests, in `.env.local` only).
 
-For generation and email (all server only): `ANTHROPIC_API_KEY`, `ANTHROPIC_MODEL`, `APP_URL`, `RESEND_API_KEY`, `EMAIL_FROM`, `EMAIL_DOMAIN_VERIFIED`, `EMAIL_REPLY_TO` (optional), `RESEND_WEBHOOK_SECRET`, `CRON_SECRET`. See `SETUP.md`, Parts D and F. The daily task is declared in `vercel.json`.
-
-**Before deploying this version**, apply migrations 0005 to 0009 to production, after a backup.
-
-A change to a variable in Vercel takes effect only after a new deployment.
+A change to a variable takes effect only after a new deployment.
 
 ## 3. Create the production Supabase project
 
@@ -88,7 +90,7 @@ Before going further, confirm all of these:
 
 - [ ] The first line says `PRODUCTION project "..."`.
 - [ ] That reference matches the address of **proposal-app-production** in your browser (`supabase.com/dashboard/project/<reference>`).
-- [ ] All four migrations say `PENDING`.
+- [ ] On a new project, every migration says `PENDING`.
 - [ ] `public sign-up: disabled`.
 
 **Why this is safe.** The live commands read only `.env.live.local`, never values left in the terminal. They refuse if it points at the test project, if its two addresses belong to different projects, if it holds the test secret key or `ALLOW_TEST_DATA=true`, and they change nothing until you type the project reference. The server address cannot be used to tell projects apart: it is the same for both.
@@ -139,7 +141,7 @@ Hobby is for personal, non-commercial use. This assessed project fits. Real busi
 
 **Separate Preview from Production.** Straight after the first deployment:
 
-1. Open the project, then **Settings > Environment Variables**.
+1. Open the project, then **Settings > Environment Variables**. These steps cover the three Supabase names.
 2. Edit each of the three so it applies to **Production** only.
 3. Add each again with the **test** project's value, applying to **Preview** only.
 4. Leave **Development** empty.
@@ -155,11 +157,18 @@ Hobby is for personal, non-commercial use. This assessed project fits. Real busi
 
 **Supabase address setting.** Copy the production web address from Vercel (the short one under **Domains**, not a long per-deployment one). In the production Supabase project open **Authentication > URL Configuration**, set **Site URL** to it and save. The app sends no sign-in emails, so this is only a safe default.
 
-Do not add `reretooki.com` or change any DNS record in this phase.
+**Email.** Verify the sending subdomain in Resend (see `SETUP.md`, Part D). Then in Resend add a webhook to `https://<your address>/api/webhooks/resend` for `email.sent`, `delivered`, `delivery_delayed`, `bounced`, `complained`, `failed` and `suppressed`, put its signing secret in `RESEND_WEBHOOK_SECRET`, and redeploy.
+
+**Daily task.** `vercel.json` schedules `/api/cron/daily` at 03:00 UTC. Vercel sends `CRON_SECRET` with it.
 
 ## 7. Deploying changes, and rolling back
 
-**Deploying:** run the tests on your computer, apply any new migration to test and then production (back up first), then `git push`. Vercel builds `main` and publishes it. Other branches become private previews using the test project.
+**Deploying:**
+
+1. Run the checks in `README.md` on your computer.
+2. If there is a new migration: back up, apply it to test and then to production (`npm run db:check:live`, then `npm run db:migrate:live`).
+3. Push a branch and check its Preview.
+4. Merge into `main`. Vercel builds and publishes it. Wait for **Ready**, then verify (section 8).
 
 **Roll back the app:** Vercel project > **Deployments** (or the Production card) > **Instant Rollback**. On Hobby you can return only to the immediately previous deployment. Afterwards Vercel stops publishing new pushes automatically: to resume, open a good deployment and choose **Promote to Production**. A rollback does not change environment variables.
 
@@ -175,18 +184,20 @@ node scripts/verify-live.mjs https://your-project.vercel.app
 
 It checks that the sign-in page loads with its security headers, that signed-out visitors are sent to sign in, and that no secret is in that page or its scripts.
 
-Then by hand, using the production accounts. **Anything you save in production is permanent**, so use one record only, named `Deployment check - please ignore`:
+Then check by hand with the production accounts. **Anything saved in production is permanent**, so name records clearly and never use a real client's details.
 
-| Test | Do this | Expect |
-|---|---|---|
-| T115 | Sign in as salesperson, then as approver | Each reaches their own dashboard |
-| T116 | Try search, a status filter and Clear as both | Correct results. The approver's queue is empty, because submission arrives in Phase 4 |
-| T117 | Create the record, edit it, open Version history, restore version 1 | Version 1, then 2, then 3. Earlier ones unchanged |
-| T118 | Copy the proposal's address. Open it signed out, then as the approver | Sign-in page; then "Proposal not found" |
-| T119 | `npm run db:check:live` | `test accounts: 0`, and only the accounts and record you made |
-| T120 | The verify script above | All checks pass |
+| Check | Expect |
+|---|---|
+| Sign in as each role | Each reaches their own dashboard |
+| Signed out, open a proposal's address | The sign-in page |
+| Generate, submit, approve with the other account, create the PDF | Each step appears in the history |
+| Send to `delivered@resend.dev` | Accepted, then Delivered |
+| Open a client link, withdraw it, open it again | The PDF, then refused |
+| Open `/api/cron/daily` without the secret | Refused |
+| Vercel request logs after opening a link | `/d/`, `/d` and `/d/view.js` only; no token |
+| `npm run db:check:live` | Every migration applied, no test accounts, sign-up disabled, 0 tables without row security |
 
-Record the real results in `TEST_EVIDENCE.md`. The app is "deployed" only when all of T115 to T120 pass.
+Record real results in `TEST_EVIDENCE.md`.
 
 ## 9. Backups on the free plan
 
@@ -198,7 +209,7 @@ npm run db:backup:live
 
 This saves all records and the list of accounts (no passwords) to a file in `backups/`. Do it before every migration and at least weekly while the app is in use. The file holds client information: keep it private, and copy it somewhere other than this computer.
 
-**Restoring is manual and has not been tested.** It would mean: new project, run the migrations, recreate the accounts, then load the records with their original IDs. For real business use, test a restore first, or add `pg_dump` (free, from the PostgreSQL tools) for a standard backup file. Uploaded files (Phase 5) will need their own backup.
+**Restoring is manual and has not been tested.** It would mean: new project, run the migrations, recreate the accounts, then load the records with their original IDs. For real business use, test a restore first, or add `pg_dump` (free, from the PostgreSQL tools) for a standard backup file. It does not include stored files (uploads and PDFs), which would need their own backup.
 
 **Pausing.** Free Supabase projects pause after about a week without activity, and the app stops working until you click **Restore** in the dashboard. Sign in to the live app shortly before any demonstration or review.
 
@@ -214,14 +225,15 @@ This saves all records and the list of accounts (no passwords) to a file in `bac
 - [ ] `db:check:live` shows `tables without rls: 0`.
 - [ ] If a secret is ever exposed: create a new one in Supabase, update Vercel and `.env.live.local`, redeploy, then delete the old one.
 
-## 11. Moving to client links without the token in the path
+**Logs.** In production the app writes one JSON line per event to the console. Read them in Vercel under **Logs**. No file is written there.
 
-No database change and no new setting. Deploy first, then withdraw, so that no link in the old form is made in between.
+## 11. Release record: client links without the token in the path
 
-1. **Preview.** Push the branch. In the Preview deployment, signed in with a test account, open an approved proposal and choose **Create client link**. Open the link in a private window. If Vercel asks for a sign-in first, that is Preview's own protection.
-2. In Vercel, open **Logs** within the hour. The requests must read `/d/`, `/d` and `/d/view.js` only, with nothing after `/d/` but `view.js`.
-3. **Production.** Merge to `main` and wait for the deployment to be Ready.
-4. **Withdraw every link made before that deployment**, as the proposal's owner, with **Withdraw** beside each. This matters: an old token already in a log would still open the document in the new form of address.
-5. Check that an old link says it no longer works, make one new link, open it, and check the log as in step 2. Then mark T95.
+Done on 31 December 2026 (F51, T95). No database change and no new setting.
 
-To go back, promote the previous deployment. Links made in the new form do not open there.
+1. Checked on a Vercel Preview with the test database: display, download, refused links and request logs. The first Preview showed F52, fixed before release.
+2. Merged into `main` as `a1ac2de` and deployed to production.
+3. Withdrew all three links made before the deployment. This matters: an old token already in a log would still open the document in the new form of address.
+4. Opened a new link on production, checked the PDF's SHA-256, withdrew it, saw it refused, and read the logs.
+
+Rolling back to a deployment from before `a1ac2de` would bring back tokens in paths, and links made since would not open there.

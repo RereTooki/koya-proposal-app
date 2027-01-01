@@ -8,6 +8,7 @@ import { createAdminClient } from "@/lib/supabase/admin";
 import { bodyTemplate, fillBody, subjectFor } from "./message";
 import type { EmailMessage, EmailProvider, SendResult } from "./provider";
 import type { EmailSettings } from "./settings";
+import { log } from "@/lib/log";
 
 /** Resend takes 40 MB per email, counted after the attachment is encoded as text. */
 export const MAX_ENCODED_BYTES = 40 * 1024 * 1024;
@@ -22,7 +23,7 @@ type Deps = { provider: EmailProvider; settings: EmailSettings; maxEncodedBytes?
 const refuse = (code: string, message: string, status?: string): DeliveryResult => ({ ok: false, code, message, status });
 const fromDatabase = (action: string, error: Parameters<typeof toAppError>[0]) => {
   const { code, message } = toAppError(error);
-  if (code === "UNEXPECTED") console.error(`${action} failed`, error.code || "no response");
+  if (code === "UNEXPECTED") log("error", "database.failed", { action, code: error.code || "no_response" });
   return refuse(code, message);
 };
 
@@ -101,8 +102,9 @@ async function stored(path: string, hash: string): Promise<Uint8Array | Delivery
 
 async function callAndRecord(deliveryId: string, attempt: number, message: EmailMessage, provider: EmailProvider): Promise<DeliveryResult> {
   // The same key for every attempt at this delivery, so the provider sends it once.
+  log("info", "email.attempt", { deliveryId, attempt });
   const sent = await provider.send(message, `delivery/${deliveryId}`).catch((): SendResult => ({ outcome: "unknown", code: "no_reply" }));
-  if (sent.outcome !== "accepted") console.error("email not accepted", JSON.stringify({ delivery: deliveryId, attempt, outcome: sent.outcome, code: sent.code }));
+  if (sent.outcome !== "accepted") log("warn", "email.not_accepted", { deliveryId, attempt, outcome: sent.outcome, code: sent.code });
   const args = {
     p_delivery_id: deliveryId, p_attempt: attempt, p_outcome: sent.outcome === "rejected" ? "failed" : sent.outcome,
     p_provider_id: sent.outcome === "accepted" ? sent.id : null, p_error_code: sent.outcome === "accepted" ? null : sent.code,
@@ -111,9 +113,10 @@ async function callAndRecord(deliveryId: string, attempt: number, message: Email
   let recorded = await admin.rpc("finish_delivery", args);
   if (recorded.error) recorded = await admin.rpc("finish_delivery", args);
   if (recorded.error) {
-    console.error("delivery result not recorded", deliveryId);
+    log("error", "email.result_not_recorded", { deliveryId, attempt, code: "unrecorded" });
     return refuse("unrecorded", "The result could not be recorded. Do not send again: reload the page to see what was saved.", "unknown");
   }
+  log("info", "email.delivery_state", { deliveryId, attempt, status: recorded.data as string });
   return result(recorded.data as string, sent);
 }
 

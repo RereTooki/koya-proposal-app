@@ -1,6 +1,6 @@
 # Architecture
 
-One Next.js application on Vercel. Supabase provides sign-in, the database and private file storage. Claude drafts content. Resend sends email. Sections marked *planned* are not built yet.
+One Next.js application on Vercel. Supabase provides sign-in, the database and private file storage. Claude drafts content. Resend sends email. Everything below is built and deployed at <https://koya-proposal-app-murex.vercel.app>.
 
 ## Who can do what
 
@@ -26,14 +26,20 @@ Row-level security controls reading. Nobody writes to tables directly: every cha
 | `deliveries` | One email: frozen content, status, provider reference. Permanent |
 | `delivery_events` | Signed provider events, each applied once. Permanent |
 | `audit_events` | Permanent history of actions |
-
-`approval_queue` is a view with one row per submission. It takes names and version numbers from the submitted version, and the reader's own access rules apply to it. Approvers use it instead of `proposals`, which holds the owner's latest unsent edits. A submission replaced by a newer edit shows as Superseded, so an approver knows it can no longer be decided.
-
 | `materials` | Each supporting file: status, extracted text, who owns it |
 | `exports` | The one final PDF of an approved version: path, SHA-256, size, approval it came from |
 | `client_links` | Hash of each link token, expiry and withdrawal |
 
-*Planned:* `deliveries` (Phase 6).
+`approval_queue` is a view with one row per submission. It takes names and version numbers from the submitted version, and the reader's own access rules apply to it. Approvers use it instead of `proposals`, which holds the owner's latest unsent edits. A submission replaced by a newer edit shows as Superseded, so an approver knows it can no longer be decided.
+
+**Storage.** Two private buckets: `materials` (uploaded files) and `documents` (final PDFs). Nothing in them has a public address.
+
+## From approval to the client
+
+1. The owner submits a version; an approver approves or rejects it. A rejection needs a comment, and nobody can approve their own work.
+2. The owner or an approver can download the approved version's PDF. It is made once, stored privately, and checked against its SHA-256 each time it is used.
+3. The owner can make a client link, or send the PDF and a link by email.
+4. Signed webhooks from Resend record what happened to the email. Each step is written to the proposal's history.
 
 ## Supporting files
 
@@ -103,7 +109,7 @@ If the reply is lost, saving again with the same key finds the first proposal. I
 
 ## Generating proposal text
 
-The engine and its screen are built and tested against a pretend Claude server. The engine is in `src/lib/generation/`.
+The engine is in `src/lib/generation/`. It is tested against a pretend Claude server, and has been run with the real Claude a few times (see `TEST_EVIDENCE.md`).
 
 | File | Job |
 |---|---|
@@ -189,7 +195,7 @@ $env:LIVE_CLAUDE="1"; $env:LIVE_DIR="C:\Temp\koya-live"; npx playwright test -c 
 
 ## Email delivery
 
-PDF export and client links never depend on email. Resend's official Node.js SDK is used on the server only. Tested with a pretend Resend server, plus one real send from a local copy. Webhooks await deployment.
+PDF export and client links never depend on email. Resend's official Node.js SDK is used on the server only. Tested with a pretend Resend server. On the deployed app, real sends and real `delivered` and `bounced` webhooks have been observed.
 
 **Adapter** (`src/lib/email/provider.ts`). Delivery code knows only this, so the provider can be replaced without touching approval or delivery rules:
 
@@ -206,7 +212,7 @@ PDF export and client links never depend on email. Resend's official Node.js SDK
 3. Resend is called once, with the key `delivery/<delivery id>` and a tag holding the delivery ID.
 4. `finish_delivery` records Accepted, Failed or Unknown.
 
-**One live delivery per version**, enforced by a unique index. Only Failed, Bounced or Suppressed leaves room for another.
+**One live delivery per version**, enforced by a unique index. After Failed, Bounced or Suppressed, the owner may send the same approved version again, to the same approved address; it is a new delivery with a new link. Any other status, including Complained, blocks another send of that version. A different address needs a new version and approval.
 
 **Status.** Sending, then Accepted, Delayed, Delivered, Bounced, Complained, Suppressed, Failed or Unknown. Accepted only means Resend took the email. Delivered and Bounced come only from a signed event or from a person's written check.
 
@@ -219,3 +225,7 @@ PDF export and client links never depend on email. Resend's official Node.js SDK
 **Daily task** (`/api/cron/daily`, 03:00 UTC, needs `CRON_SECRET`). Marks interrupted sends Unknown and expires interrupted generation runs, PDF creation and file reading. It calls no outside service and is safe to run repeatedly.
 
 **Limits.** 10 emails a user an hour and 90 a day for the team, under Resend Free's 100 a day and 3,000 a month.
+
+## Diagnostic log
+
+`src/lib/log.ts` writes one JSON line per event to the console, and outside Vercel also to `logs/app.log`. `operation()` wraps a server action or route with a request ID, outcome and duration. Only a fixed list of fields is written and string values are checked, so records, error messages and secrets are left out. A failed write never stops the work. The log is for diagnosis; `audit_events` remains the permanent business history.

@@ -3,6 +3,7 @@ import { z } from "zod";
 import { dashboardHref, type Query } from "@/lib/dashboard";
 import { formatDateTime, statusNames } from "@/lib/format";
 import { createUserClient } from "@/lib/supabase/server";
+import { log } from "@/lib/log";
 
 const shared = { proposal_id: z.uuid(), company_name: z.string(), client_name: z.string(), status: z.string() };
 const ownRow = z.object({ id: z.uuid(), company_name: z.string(), client_name: z.string(), status: z.string(), current_version: z.number(), updated_at: z.string() })
@@ -21,7 +22,7 @@ async function search(isApprover: boolean, { search, status, page }: Query) {
     .rpc(isApprover ? "search_submissions" : "search_my_proposals", { p_search: search, p_status: status, p_page: page })
     .abortSignal(AbortSignal.timeout(15_000));
   if (error) {
-    console.error("dashboard search failed", error.code || "no response");
+    log("error", "dashboard.search_failed", { code: error.code || "no_response" });
     throw new Error("Could not load the dashboard");
   }
   return found(isApprover ? submissionRow : ownRow).parse(data);

@@ -3,6 +3,7 @@ import { getCurrentUser } from "@/lib/auth";
 import { renderProposal } from "@/lib/documents/pdf";
 import { documentFrom, filenameFor } from "@/lib/documents/store";
 import { createUserClient } from "@/lib/supabase/server";
+import { log } from "@/lib/log";
 
 const plain = (status: number, message: string) => new Response(message, { status, headers: { "content-type": "text/plain; charset=utf-8", "cache-control": "no-store" } });
 
@@ -27,7 +28,7 @@ export async function GET(_: Request, { params }: { params: Promise<{ id: string
       },
     });
   } catch {
-    console.error("draft render failed", id);
+    log("error", "document.draft_render_failed", { proposalId: id });
     return plain(500, "The preview could not be produced. Try again.");
   }
 }

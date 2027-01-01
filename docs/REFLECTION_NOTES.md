@@ -2,6 +2,8 @@
 
 Working notes, updated as the project progresses. Only real decisions and events are recorded here.
 
+**These are not the submission.** The finished answers are in [REFLECTION.md](REFLECTION.md). Some entries below are earlier notes that were not updated.
+
 ## 1. In a business setting, what clarifying questions would you ask when assigned this project?
 
 - Who may approve a proposal, and can they approve their own? (Assumed: a different person must approve.)

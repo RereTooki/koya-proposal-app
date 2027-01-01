@@ -164,7 +164,7 @@ describe("approved documents", () => {
     expect(refused[0]!.status).toBe(404);
     for (const response of [good, ...refused]) expect(JSON.stringify([...response.headers])).not.toContain(token);
     for (const response of refused) expect(await response.text()).not.toContain(token);
-    expect(logged.join("\n")).toContain("does not match its record");
+    expect(logged.join("\n")).toContain('"event":"document.altered"');
     expect(logged.join("\n")).not.toContain(token);
     expect(logged.join("\n")).not.toContain(changed);
   });

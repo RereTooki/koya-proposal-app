@@ -1,6 +1,7 @@
 import { createServerClient } from "@supabase/ssr";
 import { NextResponse, type NextRequest } from "next/server";
 import { ConfigurationError, publicEnv } from "@/lib/env";
+import { log } from "@/lib/log";
 
 /** Refreshes the session cookie and sends signed-out visitors to sign in. Not the security boundary. */
 export async function proxy(request: NextRequest) {
@@ -9,7 +10,7 @@ export async function proxy(request: NextRequest) {
     env = publicEnv();
   } catch (error) {
     if (!(error instanceof ConfigurationError)) throw error;
-    console.error(error.message);
+    log("error", "app.not_configured", { code: "not_configured", missing: error.variables });
     return new NextResponse("This application is not configured yet. The server log names the missing settings.", { status: 503 });
   }
 

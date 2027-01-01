@@ -73,3 +73,4 @@
 | 69 | The scheduled task is one Vercel cron a day | No new service | An interrupted send shows as Unknown on screen at once, but is written down only the next day or on retry |
 | 70 | A sending-only Resend key limited to `mail.reretooki.com` | Least access | The app cannot look an email up; events and a person do that |
 | 71 | A client link's token goes after `#` and is sent in a request body; old addresses are refused, not redirected | Vercel logs every request path (F51) | Old links stop working, and the page needs JavaScript |
+| 72 | A small logger of its own: JSON lines, a fixed list of fields, a local file, and the console on Vercel | A reviewer must be able to read what a local run did; no new service or cost | Anything not on the list is missing from the log, and there is no rotation or alerting |

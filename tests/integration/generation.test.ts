@@ -113,7 +113,7 @@ describe("failures leave the proposal unchanged", () => {
     } finally {
       process.env.ANTHROPIC_API_KEY = key;
     }
-    expect(errors).toHaveBeenCalledWith("Missing or invalid environment variables: ANTHROPIC_API_KEY");
+    expect(errors).toHaveBeenCalledWith(expect.stringContaining('"missing":["ANTHROPIC_API_KEY"]'));
     expect(await runs(made.id)).toEqual([]);
   });
 });
