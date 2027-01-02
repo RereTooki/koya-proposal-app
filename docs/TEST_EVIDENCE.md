@@ -250,6 +250,19 @@ Done after deploying commit `bd9718b` with migration `0010`. It adds no acceptan
 
 Not verified on Production: refusal of poor input, file comparison, approval withdrawal, approval and rejection dialogs, email and the approver's screens. One successful generation does not establish that all possible replies will be accurate.
 
+## Production verification of the checks for gibberish, manipulation and contradictions
+
+Done after deploying commit `b37f19c` with migrations `0011` and `0012`. It adds no acceptance row. No automated test suite was run against Production.
+
+| Check | Result |
+|---|---|
+| Record backup, then both migrations | Applied. Still 4 accounts and 8 proposals, and row-level security on every table |
+| `verify-live.mjs` | 10 of 10 |
+| A made-up draft with random letters as its scope | Refused by the free rules, before any call to Claude |
+| The same draft with a vague scope, and random letters in three other fields | Claude was asked. It called the three fields unclear and asked for more about the scope. `claude-haiku-5-5`, 4.2 seconds, 4,814 input and 376 output tokens, $0.000670. Nothing was generated, the details were kept, and the history and cost were shown |
+
+Not tried on Production: words aimed at the checker, contradictions and their explanations, acceptance of good details followed by generation, and submission.
+
 ## Additional reliability and business-safety safeguards, 1 January 2027 (test environment)
 
 Built after the instructor's review. It adds no acceptance row and changes none.
@@ -284,7 +297,7 @@ Built after the instructor's review. It adds no acceptance row and changes none.
 
 ## Check of meaning and wider comparison, 2 January 2027 (test environment)
 
-Not deployed. It adds no acceptance row and changes none. **Setting:** this computer, the Supabase test project with migration `0011` applied, and a pretend Claude. No call to Anthropic, no email, and nothing on Production.
+It adds no acceptance row and changes none. **Setting:** this computer, the Supabase test project with migration `0011` applied, and a pretend Claude. No call to Anthropic, no email, and nothing on Production.
 
 **These tests prove how an answer is handled, not how well the real model judges.** The pretend Claude returns whatever decision a test asks for.
 
@@ -344,7 +357,7 @@ Real calls to `claude-haiku-5-5` with the app's own request. Made-up text only. 
 
 ## Words aimed at the checker, and contradictions between fields, 2 January 2027 (test environment)
 
-Not deployed. Test project with migrations `0011` and `0012`, a pretend Claude, no call to Anthropic, no email, nothing on Production.
+Test project with migrations `0011` and `0012`, a pretend Claude, no call to Anthropic, no email, nothing on Production.
 
 **How often the free rules are right.** 160 fictional examples by a separate agent, with the expected answers fixed first. Details and caveats: `tests/evaluation/README.md`.
 

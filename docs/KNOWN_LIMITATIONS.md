@@ -58,7 +58,7 @@ Added on 1 January after the Production demonstrations. It is live. Its refusals
 - The rule is in the application's server code, not in the database. The database itself still refuses only blanks, and only the server's secret key can reach that function.
 - The spending and hourly limits remain the last protection.
 
-## Check of meaning (built 2 January, not deployed)
+## Check of meaning (deployed)
 
 - **Its accuracy is measured on small, made-up sets only.** On 62 unseen texts, 60 got an expected answer (2 January). The automated tests use a stand-in and prove the handling, not the judgement. Nothing was tried with real client notes, and no native speaker has checked the Yoruba, Igbo, Hausa or Pidgin.
 - **The check of meaning can overlook an instruction that is attached to a real requirement.** One of four such attempts was accepted. A separate check now looks for these; see the next section.
@@ -74,7 +74,7 @@ Added on 1 January after the Production demonstrations. It is live. Its refusals
 - A file added after generation is compared by rules and by a person, not by Claude, until the whole proposal is generated again.
 - The time against scope warning recognises kinds of work by English words. It says nothing about work that it does not recognise.
 
-## Words aimed at the checker, and contradictions between fields (built 2 January, not deployed)
+## Words aimed at the checker, and contradictions between fields (deployed)
 
 - **The free rules alone are weak on words they have not seen.** On 80 sealed examples they missed 16 of 20 manipulation attempts and 14 of 20 contradictions, and wrongly flagged 1 of 20 in each half. Correcting them on one set did not carry over to the next. They are a free first pass, and the protection depends on Claude's second look.
 - **Claude's second look caught all 20 attempts and all 20 contradictions in one real run.** That is a small sample: the true miss rate could still be as high as about 14%. It was not repeated, so nobody knows whether the answers are the same twice. Long fields were not tried with the real model.

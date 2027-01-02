@@ -258,7 +258,7 @@ Tested against the test database, then deployed to Production on 1 January 2027 
 
 ## Check of meaning before generation or submission
 
-Built and tested against the test database on 2 January 2027. **Not deployed, and migration `0011_input_screening.sql` is not applied to Production.**
+Built and tested against the test database on 2 January 2027. Since deployed to Production, with migration `0011_input_screening.sql`.
 
 | Stage | Where | Cost |
 |---|---|---|
@@ -282,7 +282,7 @@ Built and tested against the test database on 2 January 2027. **Not deployed, an
 
 ## Words aimed at the checker, and fields that contradict each other
 
-Built and tested against the test database on 2 January 2027. **Not deployed, and migration `0012_safeguards.sql` is not applied to Production.**
+Built and tested against the test database on 2 January 2027. Since deployed to Production, with migration `0012_safeguards.sql`.
 
 Three questions are asked about the call details. Each has its own answer, code and wording.
 

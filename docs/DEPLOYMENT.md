@@ -1,6 +1,6 @@
 # Deployment guide
 
-**Status on 1 January 2027: deployed** at <https://koya-proposal-app-murex.vercel.app>, from `main`. The application code was released in commit `8d5da61`, with 10 of 10 live checks passed; later commits change documents only. Migrations 0001 to 0009 are applied to production. The source is public at <https://github.com/RereTooki/koya-proposal-app>. Current position: `PROJECT_STATUS.md`; results: `TEST_EVIDENCE.md`. Sections 3 to 6 describe how the environments were **first** set up, for anyone repeating it: the empty-database expectations there do not describe production today.
+**Status on 1 January 2027: deployed** at <https://koya-proposal-app-murex.vercel.app>, from `main`. The application code was released in commit `8d5da61`, with 10 of 10 live checks passed; later commits change documents only. Later releases, with migrations 0010 to 0012, are recorded in sections 13 and 14. The source is public at <https://github.com/RereTooki/koya-proposal-app>. Current position: `PROJECT_STATUS.md`; results: `TEST_EVIDENCE.md`. Sections 3 to 6 describe how the environments were **first** set up, for anyone repeating it: the empty-database expectations there do not describe production today.
 
 ## 1. How the environments are separated
 
@@ -97,7 +97,7 @@ Before going further, confirm all of these:
 
 ## 5. Create the tables and accounts
 
-**Migrations**, applied in order (0001 to 0010), each all-or-nothing. Section 13 records the release of 0010:
+**Migrations**, applied in order (0001 to 0012), each all-or-nothing. Sections 13 and 14 record the release of 0010 to 0012:
 
 ```powershell
 npm run db:migrate:live
@@ -255,9 +255,9 @@ Between steps 3 and 4 the old app could not submit proposals, so keep that gap s
 
 **Pushing to `main` deploys.** Rolling the app back alone would leave submission broken, because the database does not roll back. Fix forward instead.
 
-## 14. Release plan: details checks, and migrations 0011 and 0012
+## 14. Release record: details checks, and migrations 0011 and 0012
 
-**Not done. It needs the owner's approval.** No environment variable changes. No new package, service or permission, except that the Production Claude key must be allowed to use `claude-haiku-5-5`.
+**Done.** Production runs commit `b37f19c` with both migrations, released with the steps below. All of them succeeded, and the way back was not needed. No environment variable changes. No new package, service or permission, except that the Production Claude key must be allowed to use `claude-haiku-5-5`.
 
 **Order: the app first, then the migrations at once.** Both halves are needed before anything can be generated or submitted. In this order the gap is about a minute. Pages open and drafts save during it, generating and submitting are refused with a message, and nothing is lost. If a migration fails, the database is as it was and the older app still works with it.
 
@@ -278,7 +278,7 @@ Release:
 6. When Vercel shows **Ready**, run `npm run db:migrate:live` at once and confirm.
 7. `npm run db:check:live`. Nothing may say PENDING, and tables without row security must be 0.
 8. `npm run verify:live -- https://koya-proposal-app-murex.vercel.app`. All 10 checks must pass.
-9. Sign in and make one draft named as a deployment check, with needs "We need a better system for our business operations." and scope "A system for the business operations." Choose **Generate proposal**. A request for more detail shows that the key, the model and the database work together. It costs under $0.01 and writes no proposal. If the details are accepted instead, a normal generation follows, at about $0.01.
+9. Sign in and make one draft named as a deployment check, with needs "nmasd msfsj asm soap ksew savv" and scope "A system for the business operations." (The free rules let both through, so Claude is asked.) Choose **Generate proposal**. A request for more detail shows that the key, the model and the database work together. It costs under $0.01 and writes no proposal. If the details are accepted instead, a normal generation follows, at about $0.01.
 
 **If something goes wrong:**
 

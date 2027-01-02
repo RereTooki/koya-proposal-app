@@ -1,10 +1,10 @@
 # Project status
 
-**Position on 1 January 2027.** This is the current snapshot. Dated notes in other documents describe the day they were written; where they differ from this page, this page is current.
+This is the current snapshot. Dated notes in other documents describe the day they were written; where they differ from this page, this page is current.
 
 **Submission deadline:** 1 January 2027, 11:59 PM, Africa/Lagos.
 
-**In one line:** the additional reliability and business-safety safeguards are **live on Production** (commit `bd9718b`, migration `0010`). They were tested in the test environment, then checked on Production in a limited way, described below.
+**In one line:** the additional reliability and business-safety safeguards (commit `bd9718b`, migration `0010`) and the later checks for gibberish, manipulation and contradictions (commit `b37f19c`, migrations `0011` and `0012`) are **live on Production**. They were tested in the test environment, then checked on Production in a limited way, described below.
 
 ## Links
 
@@ -17,11 +17,11 @@
 
 | Item | State |
 |---|---|
-| Production | Deployed from `main`, commit `bd9718b` (Vercel deployment `dpl_6XjKV6YnqSQ8PCreeBF9GF4o7STW`, Ready) |
+| Production | Deployed from `main`. Application code: commit `b37f19c` |
 | Released on 1 January | The check on call details and the other safeguards below, with migration `0010` |
-| Database | Production and test: migrations 0001 to 0010 applied |
+| Database | Production and test: migrations 0001 to 0012 applied |
 | Warning | A push to `main` deploys |
-| `verify-live.mjs` | 10 of 10 checks passed on 1 January, on `bd9718b` |
+| `verify-live.mjs` | 10 of 10 checks passed on `bd9718b`, and again on `b37f19c` |
 | Production accounts | 4, of which 2 are approvers. Public sign-up disabled (owner's account check) |
 | Assessor access | A separate salesperson account and approver account are provisioned. Credentials are shared privately, never in this repository |
 
@@ -73,13 +73,13 @@ Implemented and tested: input quality before any paid request, field validation,
 
 The server now refuses short, repetitive or meaningless call details before it makes a generation run, reserves a cost or calls Claude. This covers the whole proposal and single sections. Needs must have 5 words and 3 different useful terms; scope 3 words and 2. It needs no migration itself, and was released with the safeguards above, which do. When it was first added the totals were 372 unit and 233 database tests; the current totals are above. Detail: [TEST_EVIDENCE.md](TEST_EVIDENCE.md). Limits: [KNOWN_LIMITATIONS.md](KNOWN_LIMITATIONS.md).
 
-## Check of meaning (2 January, not deployed)
+## Check of meaning (deployed)
 
-Built and tested with a pretend Claude: a cheap second check of whether call details mean something, wider comparison with files, and a warning when the time does not fit the scope. Production does not have it. It needs migration `0011` and the owner's approval; see `DEPLOYMENT.md`, section 14. The real model gave an expected answer for 60 of 62 unseen texts; it accepted one requirement with an instruction to the checker attached. Detail: [TEST_EVIDENCE.md](TEST_EVIDENCE.md) and [KNOWN_LIMITATIONS.md](KNOWN_LIMITATIONS.md).
+Built and tested with a pretend Claude: a cheap second check of whether call details mean something, wider comparison with files, and a warning when the time does not fit the scope. On Production it refused a gibberish draft and wrote nothing. It uses migration `0011`; see `DEPLOYMENT.md`, section 14. The real model gave an expected answer for 60 of 62 unseen texts; it accepted one requirement with an instruction to the checker attached. Detail: [TEST_EVIDENCE.md](TEST_EVIDENCE.md) and [KNOWN_LIMITATIONS.md](KNOWN_LIMITATIONS.md).
 
-## Manipulation and contradiction checks (2 January, not deployed)
+## Manipulation and contradiction checks (deployed)
 
-Two more decisions, apart from the check of meaning. Words aimed at the checker stop generation until they are removed, and the requirement beside them is kept. Two fields that contradict each other are both shown, and generation waits until one is corrected or a person explains why both are right. Needs migrations `0011` and `0012`. In one real-model test on unseen examples, the app as a whole missed 0 of 40 and wrongly flagged 4 of 40. Waiting for the owner to release it; see `DEPLOYMENT.md`, section 14. Detail: [TEST_EVIDENCE.md](TEST_EVIDENCE.md).
+Two more decisions, apart from the check of meaning. Words aimed at the checker stop generation until they are removed, and the requirement beside them is kept. Two fields that contradict each other are both shown, and generation waits until one is corrected or a person explains why both are right. Needs migrations `0011` and `0012`. In one real-model test on unseen examples, the app as a whole missed 0 of 40 and wrongly flagged 4 of 40. Released with the check of meaning, but not tried separately on Production; see `DEPLOYMENT.md`, section 14. Detail: [TEST_EVIDENCE.md](TEST_EVIDENCE.md).
 
 ## Incidents
 
