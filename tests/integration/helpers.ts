@@ -75,10 +75,21 @@ export async function filesHash(proposalId: string): Promise<string> {
   if (error) throw error;
   return createHash("sha256").update(data.map((row) => `${row.id}:${row.status}:${row.content_hash ?? ""}`).join(","), "utf8").digest("hex");
 }
-/** Submits a version as the server does, after the files were compared. */
+/**
+ * Records that the details of a version were accepted, for tests that call the database without the app. It is dated two
+ * days ago, so it takes no place under the real limits. Tests of the check itself never use it.
+ */
+export const acceptDetails = (proposalId: string, versionId: string | null = null) => withDatabase((db) => db.query(
+  `insert into public.input_screenings (proposal_id, requested_by, base_version, input_hash, status, fields, findings, model, reserved_micros, created_at, finished_at)
+   select p.id, p.owner_id, v.version_number, private.screening_hash(v.intake), 'accept', '{}', '{"instructions": [], "contradictions": []}', 'test-fixture', 1, now() - interval '2 days', now() - interval '2 days'
+   from public.proposals p join public.proposal_versions v on v.proposal_id = p.id
+   where p.id = $1 and case when $2::uuid is null then v.version_number = p.current_version else v.id = $2 end on conflict do nothing`, [proposalId, versionId]));
+
+/** Submits a version as the server does, after the files were compared and the details were accepted. */
 export async function submitVersion(user: { id: string }, proposalId: string, versionId: string, confirmed: string[] = ["price", "timeline"], changes: Record<string, unknown> = {}) {
   const version = await admin.from("proposal_versions").select("content_hash").eq("id", versionId).single();
   if (version.error) throw version.error;
+  await acceptDetails(proposalId, versionId);
   return admin.rpc("submit_for_approval", {
     p_actor_id: user.id, p_proposal_id: proposalId, p_version_id: versionId, p_content_hash: version.data.content_hash, p_confirmed_term_ids: confirmed,
     p_files_hash: await filesHash(proposalId), p_files_compared: true, ...changes,

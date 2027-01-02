@@ -5,7 +5,7 @@ import { claudeEnv, ConfigurationError } from "@/lib/env";
 import { AppError, messageOf } from "@/lib/errors";
 import { readStoredIntake } from "@/lib/intake/stored";
 import { labels, missingItems } from "@/lib/intake/validate";
-import { claudeFlags, settleDetails } from "@/lib/checks/details";
+import { claudeFlags, contradictionFlags, fieldName, openFieldConflicts, ruleContradictions, settleDetails, type FoundContradiction } from "@/lib/checks/details";
 import { readFileSet } from "@/lib/checks/files";
 import { savedProblems } from "@/lib/checks/readiness";
 import type { CheckFile } from "@/lib/checks/conflicts";
@@ -21,6 +21,9 @@ import { checkEvidence, type Document, type Source } from "./sources";
 import { buildTerms, claudeParts, writeAppParts, type ClaudePart, type ClaudeText, type Sections, type Term } from "./sections";
 import { partsOf, type WrittenSection } from "./visible";
 import { log } from "@/lib/log";
+import type { Advice } from "@/lib/screening/advice";
+import { screenDetails } from "@/lib/screening/screen";
+import { findInstructions, instructionField, instructionMessage, type Instruction } from "@/lib/manipulation/detect";
 
 export type GenerateRequest = { proposalId: string; requestKey: string; expectedVersion: number; replaceEdited: boolean;
   /** One section to write again. Null for the whole proposal. */
@@ -29,15 +32,17 @@ export type GenerateRequest = { proposalId: string; requestKey: string; expected
 export type GenerateReply =
   | { ok: true; run: Run; gaps: string[] }
   /** A run is present when one was made. Without it, nothing was started and Claude was not called. */
-  | { ok: false; code: string; message: string; run?: Run };
+  | { ok: false; code: string; message: string; run?: Run; /** What to put right, when the details were checked and not accepted. */ advice?: Advice[];
+    /** Words aimed at the checker, and contradictions between two fields. Each is a decision of its own. */ instructions?: Instruction[]; contradictions?: Flag[] };
 
 /** Tests replace these with a pretend Claude server and shorter times. */
-export type Options = { claude?: ClaudeSettings; budgetMs?: number; retryWaitMs?: number; neededToRetryMs?: number };
+export type Options = { claude?: ClaudeSettings; budgetMs?: number; retryWaitMs?: number; neededToRetryMs?: number; screeningMs?: number };
 
 const newerVersion = "A newer version of this proposal was saved, so nothing was generated. Reload the page.";
-const refuse = (code: string, message: string): GenerateReply => ({ ok: false, code, message });
+const refuse = (code: string, message: string): GenerateReply & { ok: false } => ({ ok: false, code, message });
 
-function settings(): ClaudeSettings {
+/** What is needed to call Claude. Throws a ConfigurationError when it is not set up. */
+export function claudeSettings(): ClaudeSettings {
   const env = claudeEnv();
   return { apiKey: env.ANTHROPIC_API_KEY, model: env.ANTHROPIC_MODEL, baseURL: process.env.ANTHROPIC_BASE_URL };
 }
@@ -54,7 +59,7 @@ const largestCost = (model: ModelId, prompt: Prompt) => costMicros(model, Buffer
 export async function generateProposal(reader: SupabaseClient, user: CurrentUser, request: GenerateRequest, options: Options = {}): Promise<GenerateReply> {
   let claude: ClaudeSettings;
   try {
-    claude = options.claude ?? settings();
+    claude = options.claude ?? claudeSettings();
   } catch (error) {
     if (!(error instanceof ConfigurationError)) throw error;
     log("error", "generation.not_configured", { code: "not_configured", missing: error.variables });
@@ -76,6 +81,27 @@ export async function generateProposal(reader: SupabaseClient, user: CurrentUser
   if (problems.length > 0) {
     return refuse("DETAILS_NEEDED", `Nothing was generated. ${problems.map(({ field, message }) => `${labels[field]}: ${message}`).join(" ")}`);
   }
+  const current = proposal.data.current_version === expectedVersion;
+  // Is anything aimed at the checker or the writer, rather than describing the client's work? Free, and a decision of its
+  // own: the requirement beside it is not rejected.
+  const aimed = current ? findInstructions(intake) : [];
+  if (aimed.length > 0) {
+    return { ...refuse("INSTRUCTIONS_FOUND", `Nothing was generated. ${aimed.map((item) => `${instructionField(item.field)}: ${instructionMessage(item)}`).join(" ")}`), instructions: aimed };
+  }
+  // Do two fields contradict each other? Claude would have to choose one, so a person settles it first.
+  const settled = (found: FoundContradiction[]) => openFieldConflicts(settleDetails({ intake, files: [], earlier: base.data!.flags ?? [], reported: contradictionFlags(intake, found) }));
+  const contradicted = (open: Flag[]): GenerateReply => ({ ...refuse("DETAILS_CONTRADICT", `Nothing was generated. ${open.map(({ text, detail }) => `${fieldName(detail!.field)} and ${fieldName(detail!.other!.field)}: ${text} “${detail!.form_value}” “${detail!.other!.value}”`).join(" ")} Correct one of them, or explain on this page why both are right.`), contradictions: open });
+  const known = current ? settled(ruleContradictions(intake)) : [];
+  if (known.length > 0) return contradicted(known);
+  // Do the details mean something? A separate, cheap check whose answer is kept for these exact words. Anything but an
+  // acceptance ends here, before the cost of writing is reserved. The database asks for the same acceptance.
+  const screened = await screenDetails(user, proposalId, expectedVersion, intake, claude, options.screeningMs);
+  if (!screened.ok) {
+    if (screened.code === "VERSION_CONFLICT") return refuse(screened.code, newerVersion);
+    return { ...refuse(screened.code, screened.advice || screened.instructions ? `Nothing was generated. ${screened.message}` : screened.message), ...(screened.advice && { advice: screened.advice }), ...(screened.instructions && { instructions: screened.instructions }) };
+  }
+  const noticed = current ? settled(screened.contradictions) : [];
+  if (noticed.length > 0) return contradicted(noticed);
   const parts = section ? partsOf(section) : claudeParts;
   // Only files that were read, and are still in use. Row-level security limits them to the owner's.
   const found = await readFileSet(reader, proposalId);
@@ -107,7 +133,7 @@ export async function generateProposal(reader: SupabaseClient, user: CurrentUser
     if (result?.ok) {
       const sources = result.evidence ? checkEvidence(result.evidence, prompt.documents) : [];
       const reported = result.evidence ? claudeFlags(result.evidence, prompt.documents, intake) : [];
-      await save(runId, result.text, sources, section, intake, base.data as Base, usage, documents, reported);
+      await save(runId, result.text, sources, section, intake, base.data as Base, usage, documents, reported, contradictionFlags(intake, screened.contradictions));
     }
     else if (result) await failRun(runId, result.code, usage);
     logEnd(runId, proposalId, result, usage);
@@ -160,7 +186,7 @@ function record(usage: RunUsage, result: CallResult, elapsedMs: number) {
 
 type Base = { sections: Record<string, string>; commercial_terms: Term[]; flags: Flag[] };
 
-async function save(runId: string, text: Partial<ClaudeText>, sources: Source[], section: WrittenSection | null, intake: ReturnType<typeof readStoredIntake>, base: Base, usage: RunUsage, files: CheckFile[], reported: Flag[]) {
+async function save(runId: string, text: Partial<ClaudeText>, sources: Source[], section: WrittenSection | null, intake: ReturnType<typeof readStoredIntake>, base: Base, usage: RunUsage, files: CheckFile[], reported: Flag[], contradictions: Flag[]) {
   if (section) {
     // Only the new words are sent. The database adds them to the saved version, and keeps its terms.
     const flags = recheckFlags({ ...base, intake }, { sections: { ...base.sections, ...text }, intake });
@@ -169,7 +195,7 @@ async function save(runId: string, text: Partial<ClaudeText>, sources: Source[],
     return;
   }
   const sections = { ...text, ...writeAppParts(intake) } as Sections;
-  const details = settleDetails({ intake, files, earlier: base.flags ?? [], reported, wholeProposal: true });
+  const details = settleDetails({ intake, files, earlier: base.flags ?? [], reported: [...contradictions, ...reported], wholeProposal: true });
   await completeRun(runId, sections, buildTerms(intake, base.commercial_terms), [...checkCommitments(sections, intake), ...details], usage, sources);
 }
 

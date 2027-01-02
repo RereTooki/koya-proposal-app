@@ -50,6 +50,18 @@ function pairs(text: string): { start: Mark; finish: Mark }[] {
   return start && finish && joined.length === 0 ? [{ start, finish }] : joined;
 }
 
+/** The first and last day, when the text gives both as complete dates in the right order. */
+export function timelineSpan(text: string): { start: string; finish: string } | null {
+  const pair = pairs(text)[0];
+  const [start, finish] = pair && !pair.start.ambiguous && !pair.finish.ambiguous ? [lastDay(pair.start), lastDay(pair.finish)] : [null, null];
+  return start && finish && start <= finish ? { start, finish } : null;
+}
+/** The day the work starts, when the text says so with a complete date. */
+export function startDay(text: string): string | null {
+  const start = marked(text).find(({ role, ambiguous }) => role === "start" && !ambiguous);
+  return start ? lastDay(start) : null;
+}
+
 const example = "such as “8 weeks” or “Finish by 30 June 2027”";
 
 /** Why this timeline cannot be saved, or null. Blank is allowed in a draft. */

@@ -21,17 +21,21 @@ const toRow = (usage: RunUsage) => ({
 });
 
 const timeLimit = () => AbortSignal.timeout(12_000);
+const DEADLOCK = "40P01";
 
-/** Runs a database function. A lost reply is asked for once more: each function is safe to repeat. */
-async function call<T>(name: string, args: Record<string, unknown>, repeat = true): Promise<T> {
+/**
+ * Runs a database function. A lost reply is asked for once more: each function is safe to repeat. So is one that the
+ * database undid because it and another request were each waiting for the other.
+ */
+export async function callDatabase<T>(name: string, args: Record<string, unknown>, repeat = true): Promise<T> {
   const { data, error } = await createAdminClient().rpc(name, args).abortSignal(timeLimit());
   if (!error) return data as T;
-  if (repeat && !error.code) return call(name, args, false);
+  if (repeat && (!error.code || error.code === DEADLOCK)) return callDatabase(name, args, false);
   throw toAppError(error);
 }
 
 export async function startRun(input: { userId: string; proposalId: string; requestKey: string; expectedVersion: number; replaceEdited: boolean; section: WrittenSection | null; model: string; reserveMicros: number }) {
-  const [row] = await call<{ run_id: string; outcome: "started" | "existing" }[]>("start_generation", {
+  const [row] = await callDatabase<{ run_id: string; outcome: "started" | "existing" }[]>("start_generation", {
     p_actor_id: input.userId, p_proposal_id: input.proposalId, p_request_key: input.requestKey, p_expected_version: input.expectedVersion,
     p_model: input.model, p_reserve_micros: input.reserveMicros, p_replace_edited: input.replaceEdited, p_target_section: input.section,
     // Not repeated: after a lost reply, "existing" could no longer be told apart from another request's run.
@@ -41,17 +45,17 @@ export async function startRun(input: { userId: string; proposalId: string; requ
 
 // Not repeated either: a repeat would count a second attempt.
 export const beginAttempt = (runId: string, usage: RunUsage) =>
-  call<RunStatus>("begin_generation_attempt", { p_run_id: runId, p_usage: toRow(usage) }, false);
+  callDatabase<RunStatus>("begin_generation_attempt", { p_run_id: runId, p_usage: toRow(usage) }, false);
 
 export async function completeRun(runId: string, sections: Partial<Sections>, terms: Term[], flags: Flag[], usage: RunUsage, sources: Source[] = []) {
-  const [row] = await call<{ outcome: RunStatus; version_number: number | null }[]>("complete_generation", {
+  const [row] = await callDatabase<{ outcome: RunStatus; version_number: number | null }[]>("complete_generation", {
     p_run_id: runId, p_sections: sections, p_terms: terms, p_flags: flags, p_usage: toRow(usage), p_sources: sources,
   });
   return row!;
 }
 
 export const failRun = (runId: string, code: string, usage: RunUsage) =>
-  call<RunStatus>("fail_generation", { p_run_id: runId, p_error_code: code, p_usage: toRow(usage) });
+  callDatabase<RunStatus>("fail_generation", { p_run_id: runId, p_error_code: code, p_usage: toRow(usage) });
 
 const expiredMessage = "Text generation was interrupted, so nothing was changed. Try again.";
 
@@ -73,7 +77,7 @@ export async function readRun(reader: SupabaseClient, runId: string): Promise<Ru
 
 /** The latest run for a proposal. One that was interrupted is closed first. */
 export async function readLatestRun(reader: SupabaseClient, userId: string, proposalId: string): Promise<Run | null> {
-  await call("expire_generation", { p_actor_id: userId, p_proposal_id: proposalId });
+  await callDatabase("expire_generation", { p_actor_id: userId, p_proposal_id: proposalId });
   const { data, error } = await reader.from("generation_runs").select(columns)
     .eq("proposal_id", proposalId).order("created_at", { ascending: false }).limit(1).abortSignal(timeLimit()).maybeSingle();
   if (error) throw new Error("Could not load the generation run");

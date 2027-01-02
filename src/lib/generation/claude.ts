@@ -20,13 +20,16 @@ export function claudeAddress(override: string | undefined): string {
   return override && /^http:\/\/(127\.0\.0\.1|localhost):\d+\/?$/.test(override) ? override : "https://api.anthropic.com";
 }
 
+/** The SDK's own logging could print client text, so it is off whatever the environment says. */
+export const claudeClient = (settings: Omit<ClaudeSettings, "model">, timeoutMs: number) =>
+  new Anthropic({ apiKey: settings.apiKey, authToken: null, baseURL: claudeAddress(settings.baseURL), maxRetries: 0, timeout: timeoutMs, logLevel: "off" });
+
 /** One call. Retries are decided by the caller, which knows how much time is left. */
 export async function callClaude(settings: ClaudeSettings, system: string, user: string, parts: readonly ClaudePart[], timeLeftMs: number, withDocuments = false): Promise<CallResult> {
   // The SDK refuses a fraction of a millisecond.
   const budgetMs = Math.max(Math.floor(timeLeftMs), 1);
   let replyStarted = false;
-  // The SDK's own logging could print client text, so it is off whatever the environment says.
-  const client = new Anthropic({ apiKey: settings.apiKey, authToken: null, baseURL: claudeAddress(settings.baseURL), maxRetries: 0, timeout: budgetMs, logLevel: "off" });
+  const client = claudeClient(settings, budgetMs);
   const stop = new AbortController();
   const timer = setTimeout(() => stop.abort(), budgetMs);
   try {

@@ -23,6 +23,7 @@ try {
     proposal_versions: "select * from public.proposal_versions order by proposal_id, version_number",
     approval_requests: "select * from public.approval_requests order by submitted_at",
     generation_runs: "select * from public.generation_runs order by created_at, id",
+    input_screenings: "select * from public.input_screenings order by created_at, id",
     audit_events: "select * from public.audit_events order by id",
     materials: "select * from public.materials order by created_at, id",
     exports: "select * from public.exports order by created_at, id",
@@ -45,6 +46,10 @@ try {
     delete queries.deliveries;
     delete queries.delivery_events;
     console.log("Migration 0009 is not applied, so there are no delivery records to back up.");
+  }
+  if (!(await db.query("select to_regclass('public.input_screenings') as found")).rows[0].found) {
+    delete queries.input_screenings;
+    console.log("Migration 0011 is not applied, so there are no checks of call details to back up.");
   }
   for (const [name, sql] of Object.entries(queries)) data[name] = (await db.query(sql)).rows;
   await db.query("commit");

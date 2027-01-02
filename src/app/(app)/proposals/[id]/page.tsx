@@ -5,10 +5,11 @@ import { requireUser, type CurrentUser } from "@/lib/auth";
 import { formatDateTime, statusNames } from "@/lib/format";
 import { readLatestRun } from "@/lib/generation/runs";
 import { isWritten, partName, partsOf, sectionTitle } from "@/lib/generation/visible";
-import { checksAreCurrent, fieldName, ruleFlags } from "@/lib/checks/details";
+import { checksAreCurrent, contradictionFlags, fieldName, isFieldConflict, openFieldConflicts, settleDetails } from "@/lib/checks/details";
 import { readFileSet } from "@/lib/checks/files";
 import { savedProblems } from "@/lib/checks/readiness";
 import { summarise } from "@/lib/checks/summary";
+import { asInstruction, findInstructions, instructionField, instructionMessage } from "@/lib/manipulation/detect";
 import { labels, missingItems } from "@/lib/intake/validate";
 import { writeAppParts } from "@/lib/generation/sections";
 import { createUserClient } from "@/lib/supabase/server";
@@ -17,11 +18,12 @@ import { ChecksCard } from "../checks-card";
 import { IntakeDetails } from "../intake-details";
 import { ProposalText } from "../proposal-text";
 import { TermsCard } from "../terms-card";
-import { GeneratePanel, GenerationProvider } from "./generate-panel";
+import { adviceFrom } from "@/lib/screening/advice";
+import { GeneratePanel, GenerationProvider, NeededItems, type Needed } from "./generate-panel";
 import { ConfirmTerm, DismissFlag, RefreshChecks } from "./review-tools";
 import { AppSectionTools, WrittenSectionTools } from "./section-tools";
 import { GenerationUsage } from "./usage";
-import { getDecisions, getDeliveries, getDocuments, getHistory, getMaterials, getOwnProposal, getSubmissions, getSubmittedContent, readProposalId, type HistoryItem } from "./data";
+import { getDecisions, getDeliveries, getDocuments, getHistory, getMaterials, getOwnProposal, getScreening, getSubmissions, getSubmittedContent, readProposalId, type HistoryItem } from "./data";
 import { DecisionPanel, DocumentsPanel, SubmitPanel, WithdrawPanel } from "./approval-panels";
 import { MaterialsPanel } from "./materials-panel";
 import { DeliveryPanel } from "./delivery-panel";
@@ -50,9 +52,15 @@ async function OwnerView({ user, proposal, saved, restoredFrom }: OwnerProps) {
   // Reading it also closes a run that was interrupted. Undefined means it could not be read.
   const latest = canGenerate ? await readLatestRun(await createUserClient(), user.id, id).catch(() => undefined) : null;
   const required = (["client_name", "company_name"] as const).filter((name) => !intake[name]);
+  // The answer of the last check, if these exact words have had one. It holds three decisions, which are shown apart.
+  const screening = canGenerate ? await getScreening(id) : null;
+  const byRule = canGenerate ? findInstructions(intake) : [];
+  const aimed = [...byRule, ...(screening?.findings.instructions ?? []).map((item) => asInstruction(intake, item)).filter(({ field }) => !byRule.some((item) => item.field === field))];
+  const instructions = aimed.map((item) => ({ name: `${instructionField(item.field)}, words to remove`, message: instructionMessage(item), evidence: item.quote }));
+  const advice = adviceFrom(screening?.fields ?? null).filter((item) => !aimed.some(({ field }) => field === item.field)).map(({ field, message, evidence, suggestions }) => ({ name: labels[field], message, evidence, suggestions }));
   // The server makes the same check again before it starts anything.
-  const needed = [...required.map((name) => ({ name: labels[name], message: "This is required." })),
-    ...savedProblems(intake).map(({ field, message }) => ({ name: labels[field], message }))];
+  const needed: Needed[] = [...required.map((name) => ({ name: labels[name], message: "This is required." })),
+    ...savedProblems(intake).map(({ field, message }) => ({ name: labels[field], message })), ...instructions, ...advice];
   const missing = missingItems(intake, "submit").map((item) => (item === "price" ? labels.price_type : labels[item]));
   const ids = { userId: user.id, proposalId: id };
   const [materials, decisions, documents, deliveries, fileSet] = await Promise.all([
@@ -60,13 +68,23 @@ async function OwnerView({ user, proposal, saved, restoredFrom }: OwnerProps) {
   ]);
   const decision = decisions.find((item) => item.versionId === proposal.versionId);
   if (!fileSet) throw new Error("Could not load the supporting files");
-  const outdated = proposal.hasText && !checksAreCurrent(intake, fileSet.files, proposal.flags);
+  const reported = contradictionFlags(intake, screening?.findings.contradictions ?? []);
+  const outdated = proposal.hasText && !checksAreCurrent(intake, fileSet.files, proposal.flags, undefined, reported);
+  // Without text nothing is saved yet, apart from what was settled, so the checks are worked out now.
+  const checks = settleDetails({ intake, files: fileSet.files, earlier: proposal.flags, reported });
+  // A submitted or approved version is never changed, so what was found since can only be settled in a new one.
+  const fixed = status === "pending_approval" || status === "approved";
+  const contradictions = canGenerate ? openFieldConflicts(checks).map(({ id: found, detail }) => ({ name: `${fieldName(detail!.field)} and ${fieldName(detail!.other!.field)}`,
+    message: fixed && !proposal.flags.some((flag) => flag.id === found)
+      ? `These contradict each other: “${detail!.form_value}” and “${detail!.other!.value}”. This version stays as it is. To write new text, choose Edit and make one of them clearer. That saves a new version, where you can also explain why both are right.`
+      : "These contradict each other. Both statements are shown under “Checks on the details and files”. Correct one of them, or explain there why both are right." })) : [];
+  needed.push(...contradictions);
   // The approver is refused too, because the files are not the ones that were compared.
   const filesChanged = status === "pending_approval" && decision?.filesHash !== fileSet.fingerprint && (fileSet.attached.length > 0 || Boolean(decision?.filesHash));
   const notice = !canGenerate || !proposal.hasText ? null
     : status === "approval_withdrawn" ? { text: "The approval of this version was withdrawn. Make your corrections, or prepare the same text again as a new version. Either way it needs a new approval.", label: "Prepare a new version" }
       : filesChanged ? { text: "The supporting files changed after this was submitted, so it cannot be approved. Updating the checks withdraws the submission and saves a new version for you to review.", label: "Update the checks" }
-        : outdated && !["pending_approval", "approved"].includes(status) ? { text: "The files or the calendar have changed since these checks were made. Update them before submitting. This saves a new version.", label: "Update the checks" } : null;
+        : outdated && !["pending_approval", "approved"].includes(status) ? { text: "Something has changed since these checks were made: the files, the calendar, or what the checks look for. Update them before submitting. This saves a new version.", label: "Update the checks" } : null;
   const approved = status === "approved" ? { versionId: proposal.versionId, version: current_version } : null;
   const recorded = writeAppParts(intake);
   const sendable = canGenerate && approved ? documents.find((item) => item.versionId === approved.versionId && item.status === "ready") : undefined;
@@ -104,11 +122,11 @@ async function OwnerView({ user, proposal, saved, restoredFrom }: OwnerProps) {
           The call details were edited after this text was written. Timeline and Pricing follow the new details. Check the other sections, or generate again.
         </p>
       )}
-      <ChecksCard flags={proposal.hasText ? proposal.flags : ruleFlags(intake, fileSet.files)}
-        tools={canGenerate && proposal.hasText ? (flag) => (
+      <ChecksCard flags={proposal.hasText ? proposal.flags : checks}
+        tools={canGenerate ? (flag) => (proposal.hasText || isFieldConflict(flag)) && (
           <div className="mt-1 flex flex-wrap items-baseline gap-x-4">
             <Link href={`/proposals/${id}/edit`} className="underline">Correct the form</Link>
-            <DismissFlag {...ids} flagId={flag.id} text={`${fieldName(flag.detail!.field)}: ${flag.text}`} about={flag.kind === "conflict" ? "conflict" : "warning"} />
+            <DismissFlag {...ids} flagId={flag.id} text={`${fieldName(flag.detail!.field)}: ${flag.text}`} about={flag.kind === "conflict" ? "conflict" : isFieldConflict(flag) ? "contradiction" : "warning"} />
           </div>
         ) : undefined}>
         {notice && (
@@ -135,7 +153,14 @@ async function OwnerView({ user, proposal, saved, restoredFrom }: OwnerProps) {
           </p>
         </section>
       )}
-      {canGenerate && status === "ready_for_review" && !outdated && (
+      {canGenerate && status === "ready_for_review" && instructions.length + advice.length > 0 && (
+        <section aria-label="Details to correct before submission" className="rounded-md border border-amber-300 bg-amber-50 px-4 py-3 text-amber-950">
+          <h2 className="font-medium">This cannot be submitted yet</h2>
+          <ul className="mt-1 list-disc space-y-1 pl-5"><NeededItems items={[...instructions, ...advice]} /></ul>
+          <Link href={`/proposals/${id}/edit`} className="mt-2 inline-block underline">Edit the call details</Link>
+        </section>
+      )}
+      {canGenerate && status === "ready_for_review" && !outdated && instructions.length + advice.length + contradictions.length === 0 && (
         // New ticks are needed whenever the version or the set of files is a different one.
         <SubmitPanel key={`${proposal.versionId}-${fileSet.fingerprint}`} proposalId={id} versionId={proposal.versionId} contentHash={proposal.contentHash} filesHash={fileSet.fingerprint}
           files={fileSet.attached} summary={summarise(current_version, intake, proposal.flags, fileSet.attached.map(({ filename }) => filename))} terms={proposal.terms.map((term) => ({
@@ -274,6 +299,12 @@ function describe({ action, details }: HistoryItem): string {
     case "flag.dismissed": return details.section === "details"
       ? `${version} saved: ${details.resolution === "form_kept" ? "form value kept" : "unusual detail explained"}. ${details.text}`
       : `${version} saved: “${details.text}” in ${partName(String(details.section))} dismissed with a reason`;
+    case "screening.accept": return "Call details checked: clear enough to use";
+    case "screening.clarify": return "Call details checked: more detail is needed. Nothing was generated or submitted";
+    case "screening.reject": return "Call details checked: no clear business requirement was found. Nothing was generated or submitted";
+    case "screening.findings": return `Found in the call details: ${[[Number(details.instructions), "text aimed at the checker"], [Number(details.contradictions), "possible contradictions"]].filter(([count]) => count).map(([count, what]) => `${what} (${count})`).join(" and ")}`;
+    case "screening.failed": return "The call details could not be checked. Nothing was generated or submitted";
+    case "screening.expired": return "The check of the call details was interrupted. Nothing was generated or submitted";
     case "generation.succeeded": return `Version ${Number(details.base_version) + 1} saved: ${sectionTitle(String(details.section))} regenerated`;
     case "generation.started": return details.section ? `Regenerating ${sectionTitle(String(details.section))} started` : "Text generation started";
     case "generation.failed": return "Text generation failed. Nothing was changed";

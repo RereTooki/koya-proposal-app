@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import type { Browser, Page } from "@playwright/test";
-import { admin, intake, saveVersion, withDatabase, submitVersion } from "../integration/helpers";
+import { acceptDetails, admin, intake, saveVersion, withDatabase, submitVersion } from "../integration/helpers";
 import { test as base, expect, signIn, type Session } from "./fixtures";
 
 // The generation screen, against the real app and database, with a pretend Claude server.
@@ -26,7 +26,7 @@ const runCount = async (id: string) => (await admin.from("generation_runs").sele
 
 const generateButton = (page: Page) => page.getByRole("button", { name: "Generate proposal" });
 const alert = (page: Page) => page.locator("main [role=alert]");
-const progress = (page: Page) => page.getByRole("status").filter({ hasText: /Generation in progress|Starting generation/ });
+const progress = (page: Page) => page.getByRole("status").filter({ hasText: /Generation in progress|Checking the details/ });
 const done = (page: Page, version = 2) => page.getByText(`The text was generated and saved as version ${version}.`);
 const textOf = (page: Page, title: string) => page.getByRole("region", { name: title, exact: true });
 const fitsWidth = (page: Page) => page.evaluate(() => document.documentElement.scrollWidth <= innerWidth);
@@ -163,6 +163,7 @@ test("T29 reloading or leaving during generation loses nothing and starts nothin
 
 test("T29 an interrupted run is shown as interrupted, and generating again works", async ({ page, owner }) => {
   const made = await draft(owner);
+  await acceptDetails(made.id);
   const started = await admin.rpc("start_generation", { p_actor_id: owner.id, p_proposal_id: made.id, p_request_key: randomUUID(), p_expected_version: 1, p_model: "claude-sonnet-5-6", p_reserve_micros: 1000 });
   expect(started.error).toBeNull();
   await page.goto(`/proposals/${made.id}`);
@@ -188,6 +189,7 @@ test("T122 an edit made during generation wins, and the screen says so", async (
 
 test("T72 past the hourly limit: refused with a reason, and Claude is not called", async ({ page, owner }) => {
   const made = await draft(owner);
+  await acceptDetails(made.id);
   await withDatabase((db) => db.query(`insert into public.generation_runs (proposal_id, requested_by, request_key, base_version, model, reserved_micros, status, expires_at, finished_at, attempts, measured_attempts, cost_micros, error_code)
     select $1, $2, gen_random_uuid(), 1, 'claude-sonnet-5-6', 1, 'failed', now(), now(), 1, 1, 0, 'refused' from generate_series(1, 10)`, [made.id, owner.id]));
   await page.goto(`/proposals/${made.id}`);

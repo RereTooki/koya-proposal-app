@@ -4,7 +4,8 @@ import { daysBetween } from "./when";
 import { today } from "./dates";
 import { nameWarning } from "./names";
 import { priceWarnings } from "./price-checks";
-import { timelineWarnings } from "./timeline";
+import { scopeWarning } from "./scope-match";
+import { timelineProblem, timelineWarnings } from "./timeline";
 import type { Intake } from "./validate";
 
 export type CheckKind = "name_check" | "price_check" | "timeline_check" | "date_check";
@@ -27,7 +28,13 @@ export function detailWarnings(intake: Intake, now = new Date()): DetailWarning[
   if (/^\d{4}-\d{2}-\d{2}$/.test(call) && daysBetween(call, day) > CALL_OLD_DAYS) {
     result.push({ kind: "date_check", field: "date_of_call", rule: "old_call", value: call, message: `The call date is more than a year ago. Correct it, or explain why the proposal is being written now.` });
   }
+  // The value holds the scope too, so changing either one ends an explanation of how they fit together.
+  const work = `${intake.project_scope}\n${intake.recommended_services}`;
+  const mismatch = timelineProblem(intake.proposed_timeline) ? null : scopeWarning(intake.proposed_timeline, work, day);
+  if (mismatch) result.push({ kind: "timeline_check", field: "proposed_timeline", ...mismatch, value: JSON.stringify([intake.proposed_timeline, work]) });
   for (const { rule, message } of timelineWarnings(intake.proposed_timeline, day)) {
+    // One question about the same short time is enough.
+    if (rule === "very_short" && mismatch?.rule === "scope_short") continue;
     result.push({ kind: "timeline_check", field: "proposed_timeline", rule, value: intake.proposed_timeline, message });
   }
   const price = priceValue(intake.estimated_pricing);

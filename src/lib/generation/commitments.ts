@@ -10,7 +10,7 @@ import { readSentence, splitSentences, states } from "./support";
  * This detects patterns. It does not prove that a sentence is true, and it can miss a promise
  * worded in an unusual way, so a person must still read the text.
  */
-export type CommitmentKind = CheckKind | "conflict" | "money" | "percentage" | "discount" | "date" | "duration" | "delivery" | "guarantee" | "terms";
+export type CommitmentKind = CheckKind | "conflict" | "field_conflict" | "money" | "percentage" | "discount" | "date" | "duration" | "delivery" | "guarantee" | "terms";
 export type Flag = {
   id: string; kind: CommitmentKind; text: string;
   /** "details" is a check on the call details or the supporting files, not on the proposal text. */
@@ -31,6 +31,8 @@ export type Flag = {
     source: "rule" | "claude"; field: string; rule: string; form_value: string;
     /** Identifies the exact form value, so that an explanation ends when it changes. */
     form_hash: string; form_changed?: boolean;
+    /** The other field, in a contradiction between two fields. Its words are kept as they were too. */
+    other?: { field: string; value: string; hash: string };
     file_value?: string; excerpt?: string; quoted_from?: string; files?: { id: string; filename: string; hash: string }[];
   };
 };

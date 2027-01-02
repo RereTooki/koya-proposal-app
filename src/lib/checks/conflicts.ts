@@ -5,13 +5,16 @@
 // may notice some of those, and a person must still read the files.
 import { splitSentences } from "@/lib/generation/support";
 import { readAmounts } from "@/lib/intake/amounts";
+import { today } from "@/lib/intake/dates";
 import { formatMoney } from "@/lib/intake/money";
 import type { Intake } from "@/lib/intake/validate";
-import { lastDay, readDates, readDurations, type When } from "@/lib/intake/when";
+import { startDay, timelineSpan } from "@/lib/intake/timeline";
+import { daysBetween, lastDay, readDates, readDurations, type Span, type When } from "@/lib/intake/when";
 import { isTerm, plain, wordsOf } from "@/lib/intake/words";
+import { termComparer } from "./term-conflicts";
 
 export type CheckFile = { id: string; filename: string; text: string; hash: string };
-export type ConflictField = "price" | "proposed_timeline" | "date_of_call" | "client_needs_summary" | "project_scope" | "goals_and_objectives" | "recommended_services" | "other";
+export type ConflictField = "price" | "proposed_timeline" | "date_of_call" | "client_needs_summary" | "project_scope" | "goals_and_objectives" | "recommended_services" | "pricing_note" | "other";
 export type FileConflict = { field: ConflictField; file: CheckFile; formValue: string; fileValue: string; excerpt: string; message: string };
 
 const EXCERPT = 220;
@@ -21,9 +24,9 @@ const NEAR = 45;
 const TOLERANCE = 0.1;
 const PER_FILE = 12;
 
-const tidy = (text: string) => text.normalize("NFKC").replace(/[\u200B-\u200D\u2060\uFEFF\u00AD]/g, "").replace(/[^\S\n]+/g, " ");
+export const tidy = (text: string) => text.normalize("NFKC").replace(/[\u200B-\u200D\u2060\uFEFF\u00AD]/g, "").replace(/[^\S\n]+/g, " ");
 /** Only the words around the disagreement are kept, never the rest of a private file. */
-function around(sentence: string, at = 0): string {
+export function around(sentence: string, at = 0): string {
   if (sentence.length <= EXCERPT) return sentence;
   const from = Math.max(0, Math.min(at - 60, sentence.length - EXCERPT));
   return `${from > 0 ? "…" : ""}${sentence.slice(from, from + EXCERPT).trim()}${from + EXCERPT < sentence.length ? "…" : ""}`;
@@ -92,12 +95,33 @@ function sameDate(a: When, b: When): boolean {
   return same || swapped(a, b) || swapped(b, a);
 }
 
-function timelineConflicts(intake: Intake, file: CheckFile, sentences: string[]): FileConflict[] {
+/**
+ * A length of time on one side and a date on the other. They can be compared only from a known first day. Without one, a
+ * date that is too near even if the work began today is still a disagreement. Anything else is left to a person.
+ */
+function lengthAgainstDate(length: Pick<Span, "low" | "text">, deadline: string, start: string | null, today: string, lengthIn: "form" | "file"): string | null {
+  const allowed = daysBetween(start ?? today, deadline);
+  const other = lengthIn === "form" ? "file" : "form";
+  if (length.low * (1 - TOLERANCE) > allowed) {
+    return `The supporting document describes a different delivery timeline from the one entered in the form. Work lasting ${length.text} that starts ${start ? `on ${start}` : "today"} would finish after the date in the ${other}. Please review both values.`;
+  }
+  return start ? null : `The ${lengthIn} gives a length of time and the ${other} gives a date, with no start date. They cannot be compared directly, so a person must review both values.`;
+}
+
+function timelineConflicts(intake: Intake, file: CheckFile, sentences: string[], today: string): FileConflict[] {
   const form = tidy(intake.proposed_timeline);
   const spans = readDurations(form);
   const dates = readDates(form).filter(({ real }) => real);
   const total = spans.reduce((sum, { high }) => sum + high, 0);
   const wholes = spans.length > 1 ? [...spans, { low: total, high: total }] : spans;
+  const formSpan = timelineSpan(form);
+  // A first day is not the day that the work is due.
+  const ends = dates.filter((item) => item.ambiguous || lastDay(item) === null || lastDay(item) !== startDay(form));
+  // When the file also states the form's own length or date, the other value is part of the same plan.
+  const stated = sentences.flatMap((sentence) => beside(sentence, timeLabel, readDurations(sentence), 30).map(({ item }) => item));
+  const agreed = stated.some((item) => wholes.some(({ low, high }) => item.low <= high * (1 + TOLERANCE) && item.high >= low * (1 - TOLERANCE)))
+    || sentences.some((sentence) => readDates(sentence).some((date) => date.real && dates.some((other) => sameDate(date, other))));
+  const start = startDay(form) ?? sentences.flatMap((sentence) => startDay(sentence) ?? [])[0] ?? null;
   return sentences.flatMap((sentence) => {
     const differs = (excerptAt: number, fileValue: string, message: string): FileConflict[] =>
       [{ field: "proposed_timeline", file, formValue: intake.proposed_timeline, fileValue, excerpt: around(sentence, excerptAt), message }];
@@ -107,8 +131,26 @@ function timelineConflicts(intake: Intake, file: CheckFile, sentences: string[])
     if (length && !wholes.some(({ low, high }) => length.low <= high * (1 + TOLERANCE) && length.high >= low * (1 - TOLERANCE))) {
       return differs(length.start, length.text, "The timeline in the form is not the one in the file.");
     }
-    const date = dates.length > 0 ? about(readDates(sentence).filter(({ real }) => real)) : undefined;
-    return date && !dates.some((other) => sameDate(date, other)) ? differs(date.start, date.text, "The date in the form's timeline is not the one in the file.") : [];
+    const date = about(readDates(sentence).filter(({ real }) => real));
+    if (date && ends.length > 0) {
+      if (dates.some((other) => sameDate(date, other))) return [];
+      // A first day in the file says nothing against a last day in the form.
+      return startDay(sentence) === lastDay(date) && lastDay(date) !== null ? [] : differs(date.start, date.text, "The date in the form's timeline is not the one in the file.");
+    }
+    if (agreed) return [];
+    // The form has a length only, and the file has a deadline.
+    const deadline = date && !date.ambiguous && startDay(sentence) !== lastDay(date) ? lastDay(date) : null;
+    if (date && deadline && spans.length > 0) {
+      // The longest single length is the least the whole can take.
+      const message = lengthAgainstDate(spans.toSorted((a, b) => b.low - a.low)[0]!, deadline, start, today, "form");
+      return message ? differs(date.start, date.text, message) : [];
+    }
+    // The form has dates only, and the file has a length.
+    const fileLength = spans.length === 0 && ends.length > 0 ? about(readDurations(sentence)) : undefined;
+    const finish = fileLength ? formSpan?.finish ?? ends.filter(({ ambiguous }) => !ambiguous).flatMap((item) => lastDay(item) ?? []).sort().at(-1) : undefined;
+    if (!fileLength || !finish) return [];
+    const message = lengthAgainstDate(fileLength, finish, start, today, "file");
+    return message ? differs(fileLength.start, fileLength.text, message) : [];
   });
 }
 
@@ -148,25 +190,25 @@ const works: [string, RegExp][] = [
   ["hosting", /\b(?:web ?)?hosting\b/iu],
   ["search engine work", /\bSEO\b|\bsearch engine optimi[sz]ation\b/iu],
 ];
-const worksIn = (text: string) => works.filter(([, pattern]) => pattern.test(text)).map(([name]) => name);
+export const worksIn = (text: string) => works.filter(([, pattern]) => pattern.test(text)).map(([name]) => name);
 
-const requirement = /\b(?:needs?|requir\w*|must|wants?|includ\w*|builds?|provides?|scope|features?|should|would like|expects?|deliverables?|services?)\b/iu;
+export const requirement = /\b(?:needs?|requir\w*|must|wants?|includ\w*|builds?|provides?|scope|features?|should|would like|expects?|deliverables?|services?)\b/iu;
 const scopeLabel = /^\W*(?:(?:project|agreed|full) )?(?:scope|deliverables?|services?|requirements?|features?|work)(?: (?:of work|required|needed|includes?|covers?|is|are))?\s*(?::|-|–|covers?\b|includes?\b|is\b)/iu;
 const exclusionAfter = /^(?<subject>.{3,90}?)\s+(?:(?:is|are|was|were|will be|has been|have been)\s+)?(?:not (?:included|required|needed|necessary|wanted|in scope|part of)|(?:will|would|should|must) not be (?:included|required|needed|built|provided)|excluded|out of scope|no longer (?:required|needed|wanted))/iu;
 const exclusionBefore = /\b(?:excluding|excludes?|(?:do|does|did|will) not (?:include|require|need|want|cover)|don'?t (?:include|require|need|want)|doesn'?t (?:include|require|need|want|cover))\s+(?<subject>.{3,90})/iu;
 const exclusionList = /^\W*(?:not included|not required|not needed|out of scope|exclusions?|excluded)\s*(?::|-|–)\s*(?<subject>.{3,200})/iu;
 const noise = new Set("scope included include required require excluded feature features system service services part new phase stage currently".split(" "));
 
-const stem = (word: string) => {
+export const stem = (word: string) => {
   const letters = plain(word);
   const single = letters.length > 3 ? letters.replace(/(?<!s)s$/, "") : letters;
   return single.length > 5 ? single.replace(/ing$/, "") : single;
 };
-const termsOf = (text: string) => [...new Set(wordsOf(text).filter((word) => isTerm(word) && !noise.has(plain(word))).map(stem))];
+export const termsOf = (text: string) => [...new Set(wordsOf(text).filter((word) => isTerm(word) && !noise.has(plain(word))).map(stem))];
 
-type Exclusion = { sentence: string; terms: string[]; subject: string };
+export type Exclusion = { sentence: string; terms: string[]; subject: string };
 /** The things a sentence plainly says are not part of the work. */
-function exclusions(sentence: string): Exclusion[] {
+export function exclusions(sentence: string): Exclusion[] {
   const subject = (exclusionList.exec(sentence) ?? exclusionAfter.exec(sentence) ?? exclusionBefore.exec(sentence))?.groups?.subject;
   if (!subject) return [];
   return subject.split(/,|;|\/|\band\b|\bor\b|\bbut\b/iu).map((part) => ({ sentence, subject: part.trim().replace(/^(?:an?|the|any|that)\s+/iu, "").replace(/[.:]+$/, ""), terms: termsOf(part) }))
@@ -178,10 +220,20 @@ const formTexts = ["project_scope", "recommended_services", "client_needs_summar
 function requirementConflicts(intake: Intake, file: CheckFile, sentences: string[]): FileConflict[] {
   const form = formTexts.flatMap((field) => splitSentences(tidy(intake[field])).map((sentence) => ({ field, sentence, out: exclusions(sentence) })));
   const inFile = sentences.map((sentence) => ({ sentence, out: exclusions(sentence) }));
+  // Each sentence is compared many times, so its words are worked out once.
+  const read = new Map<string, { stems: Set<string>; count: number }>();
+  const inSentence = (sentence: string) => {
+    let known = read.get(sentence);
+    if (!known) {
+      const words = wordsOf(sentence);
+      read.set(sentence, known = { stems: new Set(words.map(stem)), count: words.length });
+    }
+    return known;
+  };
   const asksFor = (sentence: string, out: Exclusion[], terms: string[]) => {
     if (out.some((item) => terms.every((term) => item.terms.includes(term)) || item.terms.every((term) => terms.includes(term)))) return false;
-    const words = new Set(wordsOf(sentence).map(stem));
-    return terms.every((term) => words.has(term));
+    const { stems } = inSentence(sentence);
+    return terms.every((term) => stems.has(term));
   };
   const found: FileConflict[] = [];
   const add = (field: ConflictField, formValue: string, fileValue: string, sentence: string, message: string) =>
@@ -195,7 +247,7 @@ function requirementConflicts(intake: Intake, file: CheckFile, sentences: string
   }
   for (const { field, out, sentence: formSentence } of form) {
     for (const { terms, subject } of out) {
-      const asked = inFile.find((item) => (requirement.test(item.sentence) || wordsOf(item.sentence).length <= 8) && asksFor(item.sentence, item.out, terms));
+      const asked = inFile.find((item) => (requirement.test(item.sentence) || inSentence(item.sentence).count <= 8) && asksFor(item.sentence, item.out, terms));
       if (asked) add(field, formSentence, subject, asked.sentence, `The form says that “${subject}” is not part of the work, but the file asks for it.`);
     }
   }
@@ -220,11 +272,23 @@ function requirementConflicts(intake: Intake, file: CheckFile, sentences: string
   return found;
 }
 
+/** Payment terms, quantities, and lines with the same label. The pricing note is part of what the form says. */
+function termConflicts(intake: Intake, file: CheckFile, sentences: string[]): FileConflict[] {
+  const form = [...formTexts.map((field) => [field, intake[field]] as const), ["pricing_note", intake.estimated_pricing.note] as const]
+    .flatMap(([field, text]) => splitSentences(tidy(text)).map((sentence) => ({ field, sentence })));
+  const words = form.map(({ sentence }) => sentence);
+  const compare = termComparer(words, sentences);
+  return sentences.flatMap((sentence) => compare(sentence).map(({ form: said, file: found, message }) => ({
+    field: form.find((item) => item.sentence === said)!.field, file, formValue: around(said), fileValue: found.value, excerpt: around(sentence, found.at), message,
+  })));
+}
+
 /** Every disagreement between the form and the files. Each file is compared on its own, so both sides of a disagreement between two files are shown. */
-export function findFileConflicts(intake: Intake, files: CheckFile[]): FileConflict[] {
+export function findFileConflicts(intake: Intake, files: CheckFile[], now = new Date()): FileConflict[] {
+  const day = today(now);
   return files.flatMap((file) => {
     const sentences = splitSentences(tidy(file.text));
-    const found = [priceConflicts, timelineConflicts, callConflicts, requirementConflicts].flatMap((find) => find(intake, file, sentences));
+    const found = [priceConflicts, timelineConflicts, callConflicts, requirementConflicts, termConflicts].flatMap((find) => find(intake, file, sentences, day));
     // The same value stated twice in one file is one disagreement.
     const seen = new Set<string>();
     return found.filter(({ field, fileValue }) => {

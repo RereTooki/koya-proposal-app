@@ -82,3 +82,17 @@
 | 78 | Submission became a server-only function (migration `0010`) | A browser call could otherwise skip the server's checks | The app and migration must be released together |
 | 79 | An approval can be withdrawn only until an email may have gone | An email cannot be recalled | A mistake found after sending is handled outside the app |
 | 80 | Confirmation dialogs start on Cancel | A stray Enter confirms nothing | One more click for every decision |
+| 81 | A cheap model now checks meaning after the free rules (2 Jan; changes the input check part of 75) | `sasffsa msfns wesfa smhae lgjsda` passed every rule. Shape alone cannot show meaning | A second paid call, a second dependency, and answers that can be wrong |
+| 82 | Free rules refuse only what is confidently gibberish | Unknown names, shorthand and other languages must pass | Invented words that can be pronounced cost one cheap check |
+| 83 | No trusted answer means no generation and no submission | Falling through would make the check optional | If Claude is unavailable, unchecked details cannot be submitted either |
+| 84 | The rule is enforced by triggers on two tables (migration `0011`) | No function can add a run or submission around it, and no existing function had to be rewritten | The app and migration must be released together |
+| 85 | Time against scope is a warning from a count of kinds of work | There is no honest table of how long projects take | Some ordinary fast projects will need a sentence of explanation |
+| 86 | Files added after generation are compared by rules and a person only | A third kind of paid call was not justified yet | Differences of meaning in a late file are found only by generating again or by reading it |
+| 87 | The checker's instructions are general rules and quote no test example (2 Jan) | An example in the instructions proves nothing when it is tested | Longer instructions; each check costs about a fifth more |
+| 88 | Each field is judged as if it were alone | A good field must not hide a bad one, and unrelated fields are not nonsense | Contradictions are left to other checks (see 90) |
+| 89 | Words aimed at the checker are a decision of their own, with no override (2 Jan) | The same model call judged the requirement and overlooked the order beside it (F71) | A false alarm can only be reworded, not explained |
+| 90 | A contradiction between two fields blocks generation as well as submission, and a person settles it | Claude would otherwise choose a side silently (F72) | One more step when both are right |
+| 91 | A second model call with its own instructions, instead of a longer first one | Words that mislead one call have still to mislead the other, and the first was already measured | Each check costs more: about $0.0007 for both calls, measured, against $0.0004 |
+| 92 | An unusable answer to either question stops everything | A missing answer is not "nothing found" | One more way for a check to fail and need another try |
+| 93 | Supporting files are not searched for instructions | A client's document may quote anything, and the writer already treats it as data | An attack in a file is met only by the later checks and the approver |
+| 94 | The new app is released first and the migrations straight after it, with a prepared way to pause the two rules (2 Jan) | If a migration fails, the older app still works. The pause makes an app rollback safe | About a minute in which nothing can be generated or submitted |

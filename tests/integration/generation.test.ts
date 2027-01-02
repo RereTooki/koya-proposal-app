@@ -29,7 +29,7 @@ describe("a successful generation", () => {
     expect(run).toMatchObject({ kind: "full", target_section: null, base_version: 1, attempts: 1, measured_attempts: 1, model: "claude-sonnet-5-6", provider_request_id: "req_stub_ok", input_tokens: 1234, output_tokens: 567, cost_micros: 8138, error_code: null, result_version_id: saved.id });
     expect(Date.parse(run.expires_at) - Date.parse(run.created_at)).toBe(330_000);
     expect(Object.keys(run.section_hashes)).toHaveLength(7);
-    expect((await audit(made.id)).map((item) => item.action)).toEqual(["proposal.created", "generation.started", "version.saved", "generation.succeeded"]);
+    expect((await audit(made.id)).map((item) => item.action)).toEqual(["proposal.created", "screening.accept", "generation.started", "version.saved", "generation.succeeded"]);
     expect(JSON.stringify(stub.callsFor(made.company)[0]!.body)).not.toMatch(/INTERNAL|8 weeks|500000000|5,000,000/);
   });
 

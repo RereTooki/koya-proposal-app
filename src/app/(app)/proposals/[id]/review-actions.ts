@@ -2,7 +2,7 @@
 
 import { z } from "zod";
 import type { CurrentUser } from "@/lib/auth";
-import { isDetail, settleDetails } from "@/lib/checks/details";
+import { contradictionFlags, isDetail, settleDetails } from "@/lib/checks/details";
 import { readFileSet } from "@/lib/checks/files";
 import type { Flag } from "@/lib/generation/commitments";
 import { recheckFlags } from "@/lib/generation/recheck";
@@ -18,6 +18,7 @@ import { createAdminClient } from "@/lib/supabase/admin";
 import { createUserClient } from "@/lib/supabase/server";
 import { databaseFailure, failure, signedInUser, timeLimit, type SaveFailure } from "../action-helpers";
 import { note, operation } from "@/lib/log";
+import { getScreening } from "./data";
 
 /** The words someone else saved in this section, so the two can be compared. */
 export type SectionConflict = { version: number; savedBy: string; savedAt: string; texts: Record<string, string> };
@@ -157,13 +158,25 @@ export async function dismissFlag(input: unknown): Promise<ReviewResult> {
 async function dismissFlagNow(input: unknown): Promise<ReviewResult> {
   const opened = await open(dismissSchema, input);
   if ("ok" in opened) return opened as ReviewResult;
-  const { user, request } = opened;
+  const { user, request, saved, intake } = opened;
   const reason = cleanText(request.reason);
   if (reason.includes("\0") || !reason.isWellFormed()) return { ok: false, message: "The reason contains a character that cannot be saved. Retype it." };
   if (reason.length > 1000) return { ok: false, message: "Keep the reason within 1,000 characters. Nothing was saved." };
   const problem = reasonProblem(reason, "explanation");
   if (problem) return { ok: false, message: `${problem} Nothing was saved.` };
+  if (Object.keys(saved.sections ?? {}).length === 0) {
+    // Before there is any text, the checks are not saved yet. They are worked out here, never taken from the browser.
+    const flags = await currentChecks(request, saved, intake);
+    if (!flags) return { ok: false, message: "The supporting files could not be read, so nothing was saved. Try again shortly." };
+    return run("settle_contradiction", { ...target(request, user), p_flags: flags, p_flag_id: request.flagId, p_reason: reason }, request.proposalId);
+  }
   return run("dismiss_flag", { ...target(request, user), p_flag_id: request.flagId, p_reason: reason }, request.proposalId);
+}
+
+/** Every check on the details as it stands now, keeping what was settled. Null when the files could not be read. */
+async function currentChecks(request: Request, saved: Saved, intake: ReturnType<typeof readStoredIntake>): Promise<Flag[] | null> {
+  const [found, screening] = await Promise.all([createUserClient().then((reader) => readFileSet(reader, request.proposalId)), getScreening(request.proposalId)]);
+  return found && settleDetails({ intake, files: found.files, earlier: saved.flags ?? [], reported: contradictionFlags(intake, screening?.findings.contradictions ?? []) }).filter(isDetail);
 }
 
 /**
@@ -178,8 +191,7 @@ async function refreshChecksNow(input: unknown): Promise<ReviewResult> {
   const opened = await open(base, input);
   if ("ok" in opened) return opened as ReviewResult;
   const { user, request, saved, intake } = opened;
-  const found = await readFileSet(await createUserClient(), request.proposalId);
-  if (!found) return { ok: false, message: "The supporting files could not be read, so nothing was saved. Try again shortly." };
-  const flags = settleDetails({ intake, files: found.files, earlier: saved.flags ?? [] }).filter(isDetail);
+  const flags = await currentChecks(request, saved, intake);
+  if (!flags) return { ok: false, message: "The supporting files could not be read, so nothing was saved. Try again shortly." };
   return run("refresh_checks", { ...target(request, user), p_flags: flags }, request.proposalId);
 }

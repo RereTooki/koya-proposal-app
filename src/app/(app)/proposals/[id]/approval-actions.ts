@@ -2,6 +2,7 @@
 
 import { randomBytes } from "node:crypto";
 import { z } from "zod";
+import { contradictionFlags } from "@/lib/checks/details";
 import { readFileSet } from "@/lib/checks/files";
 import { submissionProblem } from "@/lib/checks/readiness";
 import { clientLinkPath } from "@/lib/client-link";
@@ -11,6 +12,9 @@ import type { Flag } from "@/lib/generation/commitments";
 import { reasonProblem } from "@/lib/intake/reasons";
 import { readStoredIntake } from "@/lib/intake/stored";
 import { cleanText } from "@/lib/intake/validate";
+import { claudeSettings } from "@/lib/generation/generate";
+import { ConfigurationError } from "@/lib/env";
+import { screenDetails } from "@/lib/screening/screen";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { createUserClient } from "@/lib/supabase/server";
 import { signedInUser, timeLimit } from "../action-helpers";
@@ -37,6 +41,7 @@ async function asPerson(name: string, args: Record<string, unknown>): Promise<Ac
   return error ? explain(name, error) : { ok: true };
 }
 
+const newer = "A newer version was saved after you opened this page. Nothing was submitted. Reload the page and review it.";
 const submitSchema = z.strictObject({
   proposalId: z.uuid(), versionId: z.uuid(), contentHash: z.string().max(200), confirmed: z.array(z.string().max(50)).max(10),
   // The set of files on the person's screen, and whether they said that they compared them.
@@ -59,22 +64,42 @@ async function submitForApprovalNow(input: unknown): Promise<ActionResult> {
   note({ proposalId, versionId });
   const supabase = await createUserClient();
   const owned = await supabase.from("proposals").select("owner_id").eq("id", proposalId).maybeSingle();
-  const version = await supabase.from("proposal_versions").select("intake, sections, flags").eq("id", versionId).eq("proposal_id", proposalId).maybeSingle();
+  const version = await supabase.from("proposal_versions").select("version_number, intake, sections, flags").eq("id", versionId).eq("proposal_id", proposalId).maybeSingle();
   const found = await readFileSet(supabase, proposalId);
   if (owned.error || version.error || !found) return refuse("The service is unavailable, so nothing was submitted. Try again shortly.");
   if (owned.data?.owner_id !== user.id || !version.data) return refuse(messageOf("NOT_FOUND"));
   if (found.fingerprint !== filesHash) return refuse("The supporting files changed after you opened this page. Nothing was submitted. Reload the page and compare them again.");
   if (found.attached.some(({ status }) => status === "extracting")) return refuse("A supporting file is still being read. Nothing was submitted. Try again in a moment.");
   if (found.attached.length > 0 && !filesCompared) return refuse(messageOf("FILES_NOT_COMPARED"));
+  const intake = readStoredIntake(version.data.intake);
   const problem = submissionProblem({
-    intake: readStoredIntake(version.data.intake), sections: (version.data.sections ?? {}) as Record<string, string>, flags: (version.data.flags ?? []) as Flag[],
+    intake, sections: (version.data.sections ?? {}) as Record<string, string>, flags: (version.data.flags ?? []) as Flag[],
   }, found.files);
   if (problem) return refuse(problem);
+  // Details that were accepted when the text was generated are not checked, or paid for, again. Details written by hand, or
+  // changed since, are checked now. The database takes no submission without the acceptance.
+  let claude;
+  try {
+    claude = claudeSettings();
+  } catch (failure) {
+    if (!(failure instanceof ConfigurationError)) throw failure;
+    return refuse("The details could not be checked, because the checking service is not set up. Nothing was submitted. Contact the administrator.");
+  }
+  const screened = await screenDetails(user, proposalId, version.data.version_number, intake, claude);
+  if (!screened.ok) {
+    note({ code: screened.code });
+    if (screened.code === "VERSION_CONFLICT") return refuse(newer);
+    return refuse(screened.advice || screened.instructions ? `Nothing was submitted. ${screened.message} Choose Edit to correct the call details.` : screened.message);
+  }
+  // Every contradiction must be settled in this very version. The database asks for the same.
+  const flags = (version.data.flags ?? []) as Flag[];
+  const open = contradictionFlags(intake, screened.contradictions).filter(({ id }) => !flags.some((flag) => flag.id === id && flag.status === "dismissed"));
+  if (open.length > 0) return refuse(messageOf("CONTRADICTION_OPEN"));
   const { error } = await createAdminClient().rpc("submit_for_approval", {
     p_actor_id: user.id, p_proposal_id: proposalId, p_version_id: versionId, p_content_hash: contentHash, p_confirmed_term_ids: confirmed,
     p_files_hash: filesHash, p_files_compared: filesCompared,
   }).abortSignal(timeLimit());
-  if (error?.message === "VERSION_CONFLICT") return refuse("A newer version was saved after you opened this page. Nothing was submitted. Reload the page and review it.");
+  if (error?.message === "VERSION_CONFLICT") return refuse(newer);
   return error ? explain("submit_for_approval", error) : { ok: true };
 }
 

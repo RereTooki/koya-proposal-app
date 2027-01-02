@@ -17,7 +17,7 @@ type ProviderProps = {
   needed: Needed[];
   children: ReactNode;
 };
-type Needed = { name: string; message: string };
+export type Needed = { name: string; message: string; /** Words of the field that led to this. */ evidence?: string | null; suggestions?: string[] };
 
 type Notice = { text: string; signIn?: boolean; reload?: boolean };
 type Reply = { ok?: boolean; code?: string; message?: string; run?: Run | null };
@@ -153,10 +153,14 @@ export function GenerationProvider({ userId, proposalId, version, latest, underR
       setAsking("replace");
     } else {
       setRun(latest ?? null);
+      // The answer is kept with these details, so the page can list what to change, now and after a reload.
+      const listed = ["DETAILS_UNCLEAR", "DETAILS_INCOMPLETE", "INSTRUCTIONS_FOUND", "DETAILS_CONTRADICT"].includes(reply.code!);
+      const reviewed = listed && !section && !editingNow.current;
+      if (listed) refresh();
       setNotice({
-        text: reply.message ?? "Something went wrong. Nothing was changed.",
+        text: reviewed ? "Nothing was generated, because the call details need more work first. What to change is listed here. Your details are saved." : reply.message ?? "Something went wrong. Nothing was changed.",
         signIn: reply.code === "NOT_AUTHENTICATED",
-        reload: ["VERSION_CONFLICT", "OTHER_ACCOUNT", "GENERATION_ACTIVE", "unavailable"].includes(reply.code!),
+        reload: ["VERSION_CONFLICT", "OTHER_ACCOUNT", "GENERATION_ACTIVE", "SCREENING_ACTIVE", "unavailable"].includes(reply.code!),
       });
     }
   }
@@ -202,7 +206,7 @@ export function GenerationStatus({ section }: { section: WrittenSection | null }
                 <p className="text-sm">Started {formatDateTime(run!.startedAt)}. It can take a few minutes. You can leave this page and come back: the result is saved.</p>
               </>
             ) : (
-              <p className="font-medium">{checking ? lostMessage : "Starting generation…"}</p>
+              <p className="font-medium">{checking ? lostMessage : "Checking the details, then starting…"}</p>
             )}
           </div>
         </div>
@@ -241,6 +245,17 @@ export function GenerationStatus({ section }: { section: WrittenSection | null }
   );
 }
 
+/** Each detail to review, the words that led to it, and what could be added. */
+export function NeededItems({ items }: { items: Needed[] }) {
+  return items.map(({ name, message, evidence, suggestions }, index) => (
+    <li key={`${name}-${index}`} className="wrap-anywhere">
+      <span className="font-medium">{name}:</span> {message}
+      {evidence && <span className="block text-sm text-stone-700">Found in this field: “{evidence}”</span>}
+      {suggestions && suggestions.length > 0 && <span className="block text-sm text-stone-700">It would help to add: {suggestions.join("; ")}.</span>}
+    </li>
+  ));
+}
+
 type PanelProps = {
   hasText: boolean;
   /** True when the server could not read the latest run. */
@@ -255,8 +270,8 @@ export function GeneratePanel({ hasText, unknown }: PanelProps) {
 
       {needed.length > 0 ? (
         <div className="mt-2">
-          <p>Before you can {hasText ? "generate again or regenerate a section" : "generate"}, choose Edit and review these call details:</p>
-          <ul className="mt-1 list-disc space-y-1 pl-5">{needed.map(({ name, message }) => <li key={name}><span className="font-medium">{name}:</span> {message}</li>)}</ul>
+          <p>Before you can {hasText ? "generate again or regenerate a section" : "generate"}, review these call details:</p>
+          <ul className="mt-1 list-disc space-y-1 pl-5"><NeededItems items={needed} /></ul>
         </div>
       ) : (
         !working && (

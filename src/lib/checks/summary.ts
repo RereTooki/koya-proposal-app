@@ -25,8 +25,10 @@ export function summarise(version: number, intake: Intake, flags: Flag[], files:
     client: intake.client_name, company: intake.company_name, email: intake.client_email, version,
     price: describePricing(intake.estimated_pricing) ?? "Not recorded", timeline: intake.proposed_timeline || "Not recorded",
     scope: scope.length > 400 ? `${scope.slice(0, 400).trim()}…` : scope,
-    warnings: details.filter(({ kind }) => kind !== "conflict").map((flag) => `${fieldName(flag.detail!.field)}: ${flag.text} ${ending(flag)}`),
-    conflicts: details.filter(({ kind }) => kind === "conflict").map((flag) => {
+    warnings: details.filter(({ kind }) => kind !== "conflict" && kind !== "field_conflict").map((flag) => `${fieldName(flag.detail!.field)}: ${flag.text} ${ending(flag)}`),
+    conflicts: details.filter(({ kind }) => kind === "conflict" || kind === "field_conflict").map((flag) => {
+      const other = flag.detail!.other;
+      if (other) return `${fieldName(flag.detail!.field)} and ${fieldName(other.field)}: ${flag.text} “${flag.detail!.form_value}” “${other.value}” ${ending(flag)}`;
       const names = flag.detail!.files?.map(({ filename }) => filename).join(", ");
       const values = flag.detail!.file_value ? ` Form: ${flag.detail!.form_value}. File: ${flag.detail!.file_value}.` : "";
       return `${fieldName(flag.detail!.field)} (${names}): ${flag.text}${values} ${ending(flag)}`;

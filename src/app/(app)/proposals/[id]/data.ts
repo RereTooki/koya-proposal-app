@@ -8,6 +8,8 @@ import type { Material } from "./materials-panel";
 import type { Delivery } from "./delivery-panel";
 import { reasonFor } from "@/lib/email/delivery";
 import { readStoredIntake, type StoredIntake } from "@/lib/intake/stored";
+import type { FieldScreenings } from "@/lib/screening/advice";
+import type { Findings } from "@/lib/screening/screen";
 import { createUserClient } from "@/lib/supabase/server";
 import { changedItems, describeChange } from "@/lib/versions";
 
@@ -203,4 +205,11 @@ export async function getDeliveries(id: string): Promise<(Delivery & { exportId:
       canRetry: status === "unknown" && !retryClosed, retryClosed,
     };
   });
+}
+
+/** The check of meaning for the details exactly as they are now. Null when they have not been checked, or it could not be read: the server asks again before it uses them. */
+export async function getScreening(id: string): Promise<{ fields: FieldScreenings; findings: Findings } | null> {
+  const { data, error } = await (await createUserClient()).rpc("current_screening", { p_proposal_id: id });
+  const found = error ? undefined : (data as { fields: FieldScreenings; findings: Findings | null }[])[0];
+  return found?.findings ? { fields: found.fields, findings: found.findings } : null;
 }

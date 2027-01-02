@@ -14,7 +14,7 @@ export type Fields = Record<string, unknown>;
  */
 const allowed = new Set([
   "outcome", "code", "errorName", "durationMs", "status", "attempt", "role", "action", "decision", "section", "model",
-  "proposalId", "versionId", "version", "materialId", "runId", "exportId", "linkId", "deliveryId", "requestRef",
+  "proposalId", "versionId", "version", "materialId", "runId", "screeningId", "exportId", "linkId", "deliveryId", "requestRef",
   "fileType", "sizeBytes", "inputTokens", "outputTokens", "costMicros", "eventType", "attached", "httpStatus",
   "route", "routeType", "digest", "missing", "node", "mode", "claudeConfigured", "emailConfigured", "cronConfigured",
   // Holds counts only, from the daily task.

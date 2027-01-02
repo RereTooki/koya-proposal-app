@@ -255,6 +255,43 @@ Between steps 3 and 4 the old app could not submit proposals, so keep that gap s
 
 **Pushing to `main` deploys.** Rolling the app back alone would leave submission broken, because the database does not roll back. Fix forward instead.
 
+## 14. Release plan: details checks, and migrations 0011 and 0012
+
+**Not done. It needs the owner's approval.** No environment variable changes. No new package, service or permission, except that the Production Claude key must be allowed to use `claude-haiku-5-5`.
+
+**Order: the app first, then the migrations at once.** Both halves are needed before anything can be generated or submitted. In this order the gap is about a minute. Pages open and drafts save during it, generating and submitting are refused with a message, and nothing is lost. If a migration fails, the database is as it was and the older app still works with it.
+
+**What the migrations do.** They add one table, its functions, and one rule on new rows in each of two tables. `0012` replaces three functions that `0011` adds. They change, move and delete no existing row. Rehearsed on the test project on 2 January: from the state of `0010`, both took 0.4 seconds, and all 60,616 rows in the other 11 tables were identical afterwards. The rehearsal was then undone.
+
+**Existing Production records.** Versions, approvals, PDFs, links, deliveries and history stay as they are. A proposal that is waiting for approval can still be decided. An unsubmitted one is checked when it is next generated or submitted.
+
+Before:
+
+1. In the Claude Console, check that the workspace of the Production key allows `claude-haiku-5-5`, and that it has credit.
+2. In Vercel, check that **Ignored Build Step** is **Automatic**.
+3. `npm run db:backup:live`
+4. `npm run db:check:live`. Only `0011_input_screening.sql` and `0012_safeguards.sql` may say PENDING.
+
+Release:
+
+5. Commit and push to `main`. Vercel builds and publishes it by itself.
+6. When Vercel shows **Ready**, run `npm run db:migrate:live` at once and confirm.
+7. `npm run db:check:live`. Nothing may say PENDING, and tables without row security must be 0.
+8. `npm run verify:live -- https://koya-proposal-app-murex.vercel.app`. All 10 checks must pass.
+9. Sign in and make one draft named as a deployment check, with needs "We need a better system for our business operations." and scope "A system for the business operations." Choose **Generate proposal**. A request for more detail shows that the key, the model and the database work together. It costs under $0.01 and writes no proposal. If the details are accepted instead, a normal generation follows, at about $0.01.
+
+**If something goes wrong:**
+
+| What | Do |
+|---|---|
+| The build fails | Nothing was released. Do not run the migrations |
+| A migration fails | It undoes itself. Run step 6 again once. If it fails again, use Vercel **Instant Rollback**. If `0011` is listed as applied, also do the next row |
+| The new app must be taken back after the migrations | Run `supabase/rollback/pause_detail_checks.sql` in the Production Supabase **SQL Editor**, then Vercel **Instant Rollback**. Without the first step the older app can neither generate nor submit |
+| The new app is live again | Run `supabase/rollback/resume_detail_checks.sql`. Both rows must say `on` |
+| Every check says the service is unavailable | The key may not be allowed to use the model. Allow it in the Claude Console. No new release is needed |
+
+The pause was tested in the rehearsal: the older kind of request was refused, then allowed, then refused again after the resume.
+
 ## 12. Release record: diagnostic log and reviewer documentation
 
 Released on 1 January 2027 from commit `8d5da61`. No database change and no new setting. `verify-live.mjs` passed 10 of 10, and start-up log lines appeared in Vercel's logs. Other log events have not been checked one by one in production. The client-link checks of section 11 were made on `a1ac2de` and were not repeated. Later the same day, the Production demonstrations produced file, generation, approval, PDF, email and webhook events there (see `TEST_EVIDENCE.md`).

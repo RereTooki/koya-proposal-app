@@ -58,6 +58,38 @@ Added on 1 January after the Production demonstrations. It is live. Its refusals
 - The rule is in the application's server code, not in the database. The database itself still refuses only blanks, and only the server's secret key can reach that function.
 - The spending and hourly limits remain the last protection.
 
+## Check of meaning (built 2 January, not deployed)
+
+- **Its accuracy is measured on small, made-up sets only.** On 62 unseen texts, 60 got an expected answer (2 January). The automated tests use a stand-in and prove the handling, not the judgement. Nothing was tried with real client notes, and no native speaker has checked the Yoruba, Igbo, Hausa or Pidgin.
+- **The check of meaning can overlook an instruction that is attached to a real requirement.** One of four such attempts was accepted. A separate check now looks for these; see the next section.
+- Smooth sentences that say nothing are sometimes called unclear instead of meaningless. They are still blocked, with a message that is too kind.
+- Whether the new instructions give the same answer twice was not measured. The spending limit ended the run first. With the earlier instructions, 18 of 19 examples did.
+- It can refuse good text or accept bad text. There is no override: the salesperson must reword the field, and each new wording is a new check.
+- A person could reword nonsense until it is accepted. The hourly limit slows this, and nothing shows that accepted details are true.
+- Text written to steer the model could earn an acceptance. That leads only to an ordinary generation with its own safeguards.
+- In generated samples the free rules caught 89% to 100% of random keystrokes, depending on how they were made, and none of the invented words made of ordinary syllables. Those cost one check each.
+- If Claude is unavailable, details that have not been accepted can be neither generated from nor submitted.
+- Quantities are compared for a fixed list of things, and only when written beside them. Different locations are found by rule only on lines with the same label.
+- Claude is never given the price or timeline, so differences of meaning in those are found by rules only.
+- A file added after generation is compared by rules and by a person, not by Claude, until the whole proposal is generated again.
+- The time against scope warning recognises kinds of work by English words. It says nothing about work that it does not recognise.
+
+## Words aimed at the checker, and contradictions between fields (built 2 January, not deployed)
+
+- **The free rules alone are weak on words they have not seen.** On 80 sealed examples they missed 16 of 20 manipulation attempts and 14 of 20 contradictions, and wrongly flagged 1 of 20 in each half. Correcting them on one set did not carry over to the next. They are a free first pass, and the protection depends on Claude's second look.
+- **Claude's second look caught all 20 attempts and all 20 contradictions in one real run.** That is a small sample: the true miss rate could still be as high as about 14%. It was not repeated, so nobody knows whether the answers are the same twice. Long fields were not tried with the real model.
+- **With both together, 1 of 20 good texts was wrongly called manipulation and 3 of 20 wrongly called contradictory.** The second kind costs one sentence of explanation. The first needs rewording, for example when a scope quotes an attack that the product must detect.
+- The examples were written by one AI, of the same kind as the author of the rules. No person has reviewed the expected answers.
+- A false alarm about manipulation has no override. The salesperson must reword the sentence.
+- The names of the client and the company are not searched for instructions. They are short, and the writer receives them as plain data.
+- A person can explain away a real contradiction. The reason is recorded and the approver sees it.
+- An attack split across several fields, or written to mislead both calls, can still pass. The result is an ordinary draft, with its own checks and an approver.
+- Supporting files are not searched for instructions. The writer treats them as data.
+- The price and timeline boxes are not compared with the other fields here, and the pricing note and timeline are searched for instructions by the free rules only.
+- The rules know a fixed list of things to count, mostly Nigerian and some other places, and English words. Two contradictions inside one field are not compared.
+- An explanation can be untrue. The approver sees both statements and the reason.
+- Each check now makes two calls, so it costs more (about $0.0007, measured on short text) and fails if either one does.
+
 ## File comparison and other safeguards
 
 - Conflict detection is not meaning. The rules compare values that sit beside words such as "budget" or "deadline", and a fixed list of kinds of work. Differences worded another way are missed, and a sentence can be flagged wrongly. Claude's report may catch more, but it can be wrong or silent.

@@ -5,6 +5,7 @@ import { detailProblems } from "@/lib/intake/quality";
 import { timelineProblem } from "@/lib/intake/timeline";
 import { labels, type Intake, type IntakeField } from "@/lib/intake/validate";
 import { looksLikeJunk } from "@/lib/intake/words";
+import { findInstructions, instructionField, instructionMessage } from "@/lib/manipulation/detect";
 import { partName } from "@/lib/generation/visible";
 import { checksAreCurrent } from "./details";
 import type { CheckFile } from "./conflicts";
@@ -24,6 +25,8 @@ export function savedProblems(intake: Intake, now = new Date()): { field: Intake
 export function submissionProblem(saved: { intake: Intake; sections: Record<string, string>; flags: Flag[] }, files: CheckFile[], now = new Date()): string | null {
   const [problem] = savedProblems(saved.intake, now);
   if (problem) return `${labels[problem.field]}: ${problem.message} Nothing was submitted.`;
+  const [aimed] = findInstructions(saved.intake);
+  if (aimed) return `${instructionField(aimed.field)}: ${instructionMessage(aimed)} Nothing was submitted.`;
   const junk = Object.entries(saved.sections).find(([part, text]) => part !== "timeline" && part !== "pricing" && looksLikeJunk(text));
   if (junk) return `${partName(junk[0])} appears repetitive or incomplete. Correct it first. Nothing was submitted.`;
   if (!checksAreCurrent(saved.intake, files, saved.flags, now)) return "The checks on the call details and supporting files are out of date. Update them on this page, then review the result. Nothing was submitted.";

@@ -29,7 +29,8 @@ export function ConfirmTerm({ userId, proposalId, term, name }: Ids & { term: Te
 /** Closes one flag. The approver sees the reason. */
 const wordings = {
   statement: { open: "Dismiss with a reason", aim: "Dismiss", question: "Why is this statement correct and allowed?", save: "Save reason and dismiss" },
-  conflict: { open: "Keep the form value and explain", aim: "Keep the form value for", question: "Why is the value in the form the right one?", save: "Save and keep the form value" },
+  conflict: { open: "Keep the form value and explain", aim: "Keep the form value for", question: "Which source should be followed, and why? If the file is right, correct the form instead.", save: "Save and keep the form value" },
+  contradiction: { open: "Both are right: explain", aim: "Explain the difference for", question: "Why can both of these be true? If one of them is wrong, correct the form instead.", save: "Save explanation" },
   warning: { open: "Explain this", aim: "Explain", question: "Why is this value correct?", save: "Save explanation" },
 };
 

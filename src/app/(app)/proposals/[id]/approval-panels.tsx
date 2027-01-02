@@ -99,7 +99,7 @@ export function SubmitPanel({ proposalId, versionId, contentHash, filesHash, ter
       <button type="button" className={`${primary} mt-3`} disabled={busy || ticked.length !== terms.length || (files.length > 0 && !compared)}
         onClick={() => setAsking(true)}>Submit for approval</button>
       {asking && (
-        <ConfirmDialog title={`Submit version ${summary.version} for approval?`} confirm="Confirm submission" working="Submitting…" busy={busy} onCancel={() => setAsking(false)}
+        <ConfirmDialog title={`Submit version ${summary.version} for approval?`} confirm="Confirm submission" working="Checking and submitting…" busy={busy} onCancel={() => setAsking(false)}
           onConfirm={() => run(closing(() => submitForApproval({ proposalId, versionId, contentHash, filesHash, confirmed: ticked, filesCompared: compared }), () => setAsking(false)))}>
           <p>An approver will read exactly this version. Changing the proposal later withdraws the submission.</p>
           <SummaryFacts summary={summary} />

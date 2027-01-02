@@ -1,5 +1,6 @@
 // Explanations that people write for a colleague to read. They must say something.
 // Safe to use in the browser.
+import { looksIncoherent } from "./coherence";
 import { isTerm, looksLikeJunk, wordsOf } from "./words";
 import { cleanText } from "./validate";
 
@@ -25,5 +26,5 @@ export function reasonProblem(value: string, use: ReasonUse): string | null {
   const useful = words.filter((word) => isTerm(word) && !empty.has(word.toLowerCase()));
   // Languages written without spaces put more into fewer characters. The database asks 10 of every reason but this one.
   const short = text.length < rule.characters && (use !== "rejection" || !/[^\u0000-\u024F\u1E00-\u1EFF\u2000-\u206F]/.test(text));
-  return short || words.length < rule.words || useful.length === 0 || looksLikeJunk(text) ? rule.ask : null;
+  return short || words.length < rule.words || useful.length === 0 || looksLikeJunk(text) || looksIncoherent(text) ? rule.ask : null;
 }

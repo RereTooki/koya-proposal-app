@@ -5,13 +5,18 @@ import type { Flag } from "@/lib/generation/commitments";
 import { hashText } from "@/lib/generation/sections";
 import { comparable, documentName, quoteExists, type Document, type Evidence } from "@/lib/generation/sources";
 import { formatMoney } from "@/lib/intake/money";
+import type { NarrativeField } from "@/lib/intake/quality";
 import { labels, type Intake } from "@/lib/intake/validate";
 import { detailWarnings, priceValue } from "@/lib/intake/warnings";
 import { findFileConflicts, type CheckFile } from "./conflicts";
+import { findContradictions, type Contradiction } from "./field-conflicts";
 
 export const isDetail = (flag: Flag) => flag.section === "details";
 /** A record that the form was changed to agree with a file. It is history, not something to settle. */
 export const isCorrection = (flag: Flag) => flag.resolution === "form_corrected";
+/** Two fields of the form that contradict each other. Generation waits for these, as well as submission. */
+export const isFieldConflict = (flag: Flag) => flag.kind === "field_conflict";
+export const openFieldConflicts = (flags: Flag[]) => flags.filter((flag) => isFieldConflict(flag) && flag.status !== "dismissed");
 const isFromClaude = (flag: Flag) => flag.detail?.source === "claude";
 
 const narrative = ["client_needs_summary", "project_scope", "goals_and_objectives", "recommended_services"] as const;
@@ -19,6 +24,7 @@ const narrative = ["client_needs_summary", "project_scope", "goals_and_objective
 /** What the form says about a field, exactly. Any change to it ends an explanation that was given for it. */
 function formText(intake: Intake, field: string): string {
   if (field === "price") return priceValue(intake.estimated_pricing);
+  if (field === "pricing_note") return intake.estimated_pricing.note;
   if (field === "other") return JSON.stringify(narrative.map((name) => intake[name]));
   return String(intake[field as Exclude<keyof Intake, "estimated_pricing">] ?? "");
 }
@@ -31,20 +37,36 @@ const shownValue = (intake: Intake, field: string) => {
 const idOf = (...parts: unknown[]) => `details-${hashText(JSON.stringify(parts)).slice(0, 20)}`;
 export const fieldName = (field: string) => (field === "price" ? "Price" : field === "other" ? "Call details" : labels[field as keyof typeof labels] ?? field);
 
+/** A contradiction as it was found, by the rules or by the model, named after the exact words of both fields. */
+export type FoundContradiction = Omit<Contradiction, "message"> & { id: string; message?: string; source: "rule" | "claude" };
+const noticed: Record<Contradiction["kind"], string> = {
+  quantity: "These two fields seem to give different numbers for the same thing.", location: "These two fields seem to give different places for the same thing.",
+  service: "These two fields seem to ask for different work.", exclusion: "One of these fields seems to leave out what the other asks for.", deliverable: "These two fields seem to describe different deliverables.",
+};
+/** Changes with any character of either field, so that an explanation never outlives the words it was about. */
+export const nameContradiction = (details: Pick<Intake, NarrativeField>, found: Omit<Contradiction, "message"> & { message?: string }, source: "rule" | "claude"): FoundContradiction => ({
+  ...found, source, id: idOf("field_conflict", source, found.kind, found.a, found.b, details[found.a.field], details[found.b.field]),
+});
+export const ruleContradictions = (details: Pick<Intake, NarrativeField>) => findContradictions(details).map((found) => nameContradiction(details, found, "rule"));
+export const contradictionFlags = (intake: Pick<Intake, NarrativeField>, found: FoundContradiction[]): Flag[] => found.map(({ id, kind, a, b, message, source }) => ({
+  id, kind: "field_conflict", section: "details", text: message ?? noticed[kind], blocking: true, status: "open",
+  detail: { source, field: a.field, rule: kind, form_value: a.text, form_hash: hashText(intake[a.field]), other: { field: b.field, value: b.text, hash: hashText(intake[b.field]) } },
+}));
+
 /** What the rules find in these details and files now. Nothing here has been settled yet. */
 export function ruleFlags(intake: Intake, files: CheckFile[], now = new Date()): Flag[] {
   const warnings = detailWarnings(intake, now).map(({ kind, field, rule, value, message }): Flag => ({
     id: idOf(kind, field, rule, value), kind, section: "details", text: message, blocking: true, status: "open",
-    detail: { source: "rule", field, rule, form_value: field === "price" || field === "pricing_note" ? shownValue(intake, "price") : value, form_hash: hashText(value) },
+    detail: { source: "rule", field, rule, form_value: field === "price" || field === "pricing_note" ? shownValue(intake, "price") : rule.startsWith("scope_") ? intake.proposed_timeline : value, form_hash: hashText(value) },
   }));
-  const conflicts = findFileConflicts(intake, files).map(({ field, file, formValue, fileValue, excerpt, message }): Flag => ({
+  const conflicts = findFileConflicts(intake, files, now).map(({ field, file, formValue, fileValue, excerpt, message }): Flag => ({
     id: idOf("conflict", field, formText(intake, field), formValue, file.hash, fileValue, excerpt), kind: "conflict", section: "details", text: message, blocking: true, status: "open",
     detail: {
       source: "rule", field, rule: "file_conflict", form_value: formValue, form_hash: hashText(formText(intake, field)),
       file_value: fileValue, excerpt, files: [{ id: file.id, filename: file.filename, hash: file.hash }],
     },
   }));
-  return [...new Map([...warnings, ...conflicts].map((flag) => [flag.id, flag])).values()];
+  return [...new Map([...warnings, ...contradictionFlags(intake, ruleContradictions(intake)), ...conflicts].map((flag) => [flag.id, flag])).values()];
 }
 
 /** Disagreements that Claude reported while writing. Its words are shown as a report, never as a fact. */
@@ -98,10 +120,13 @@ export function settleDetails({ intake, files, earlier, now, reported = [], whol
       detail: { ...flag.detail!, form_hash: hashText(form), form_value: "", form_changed: true },
     }];
   });
+  // A contradiction that the model found stands while both fields hold the same words. New words are examined again.
+  const contradictions = old.filter((flag) => isFromClaude(flag) && isFieldConflict(flag)
+    && hashText(formText(intake, flag.detail!.field)) === flag.detail!.form_hash && hashText(formText(intake, flag.detail!.other!.field)) === flag.detail!.other!.hash);
   const corrections = old.filter((flag) => isCorrection(flag) && inUse(flag) && hashText(formText(intake, flag.detail!.field)) === flag.detail!.form_hash);
 
   const settled = new Map(old.map((flag) => [flag.id, flag]));
-  const all = [...ruleFlags(intake, files, now), ...kept, ...reported, ...corrections];
+  const all = [...ruleFlags(intake, files, now), ...kept, ...contradictions, ...reported, ...corrections];
   return [...new Map(all.map((flag) => [flag.id, settled.get(flag.id) ?? flag])).values()];
 }
 
@@ -122,7 +147,7 @@ export function recordCorrections(earlier: Flag[], now: Flag[], before: Intake, 
 }
 
 /** True when the checks saved with a version are the ones that its details and files call for today. */
-export function checksAreCurrent(intake: Intake, files: CheckFile[], saved: Flag[], now?: Date): boolean {
+export function checksAreCurrent(intake: Intake, files: CheckFile[], saved: Flag[], now?: Date, reported: Flag[] = []): boolean {
   const ids = (flags: Flag[]) => flags.filter((flag) => isDetail(flag) && !isCorrection(flag)).map(({ id }) => id).sort().join();
-  return ids(settleDetails({ intake, files, earlier: saved, now })) === ids(saved);
+  return ids(settleDetails({ intake, files, earlier: saved, now, reported })) === ids(saved);
 }

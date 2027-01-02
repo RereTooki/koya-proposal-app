@@ -23,6 +23,7 @@ Row-level security controls reading. Nobody writes to tables directly: every cha
 | `proposal_versions` | Permanent copies of content, each with a hash |
 | `approval_requests` | One request and decision per version |
 | `generation_runs` | One row per request for Claude to write text: status, attempts, tokens and cost |
+| `input_screenings` | One row per check of the meaning of call details: input hash, decision for each field, tokens and cost. Permanent once finished. Migration 0012 adds what was found: words aimed at the checker, and contradictions. Migrations 0011 and 0012, **not yet in Production** |
 | `deliveries` | One email: frozen content, status, provider reference. Permanent |
 | `delivery_events` | Signed provider events, each applied once. Permanent |
 | `audit_events` | Permanent history of actions |
@@ -181,6 +182,7 @@ Every change below makes a new permanent version through `save_version`, with it
 $env:LIVE_CLAUDE="1"; $env:LIVE_DIR="C:\Temp\koya-live"; npx playwright test -c tests/live/live.config.ts -g smoke
 ```
 
+- `screening.live.ts` is run with vitest and `screening.config.mts`. It loads only the Claude key, touches no database, and stops at $0.05, or $0.015 with `LIVE_SET=unseen`.
 - The smoke test calls Claude directly. The other tests go through `relay.ts` on this computer, which keeps a second record of what was sent and used, and never records headers.
 
 ## Dashboard search, filters and pages
@@ -253,6 +255,48 @@ Tested against the test database, then deployed to Production on 1 January 2027 
 **Withdrawal.** `withdraw_approval` takes the request, version and content hash and a reason. It is for an approver who did not own or edit the proposal, and is refused once an email was sent, is being sent or is unknown. It withdraws that version's client links, sets the proposal to `approval_withdrawn` if that version is current, and writes `approval.withdrawn`. The approval is not erased; a new version and approval are needed.
 
 **Migration 0010** adds the status values `approval_withdrawn` and `withdrawn`, the change kind `checks_refresh`, columns for compared files and withdrawal, and the functions above. A trigger allows a finished decision to change only from approved to withdrawn. No existing data is changed.
+
+## Check of meaning before generation or submission
+
+Built and tested against the test database on 2 January 2027. **Not deployed, and migration `0011_input_screening.sql` is not applied to Production.**
+
+| Stage | Where | Cost |
+|---|---|---|
+| A. Free rules | `intake/quality.ts`, `words.ts`, `coherence.ts`. Browser and server | None. A failure here never reaches Claude |
+| B. Check of meaning | `lib/screening/`. Server only, `claude-haiku-5-5` | About $0.0004 measured. With the second look below, about $0.0007 for both, and never more than $0.02 |
+| C. Generation | `lib/generation/`. Server only, `ANTHROPIC_MODEL` | About $0.01 |
+
+1. **Order.** Free rules, then the stored or new answer for these exact words, then `start_generation`, which reserves the cost of writing. Both the whole proposal and one section take this path.
+2. **Model.** Fixed in `screening/model.ts`, apart from `modelPrices`, so `ANTHROPIC_MODEL` can never select it for writing. It receives the four narrative fields only, as escaped data. One call, at most 2,048 output tokens and 20 seconds, never repeated by the app.
+3. **Reply.** `reply.ts` refuses anything but the exact shape: every field decided, no extra field, an overall decision equal to the worst field, and at least one quotation that is really in that field. A refused reply is a failure, never an acceptance.
+4. **What people read.** The app's own sentences, the quotation from their own text, and topics from a fixed list. The model's note is stored and never shown.
+5. **Cache.** The database hashes the four fields of the saved version. Accept, clarify and reject are kept for that hash and proposal, so the same words are paid for once. One changed character needs a new check. Failures are not kept as answers.
+6. **Repeated clicks** join the check that is running and get its answer.
+7. **Limits.** 30 an hour for each person, 300 a day and $0.50 a day for the team, separate from the generation limits. An unknown cost counts at its maximum.
+8. **Enforcement.** Triggers on `generation_runs` and `approval_requests` raise `SCREENING_NEEDED` unless the exact details were accepted. They hold for every function that adds a row. Details written by hand, or changed since generation, are checked when the proposal is submitted.
+9. **History** uses `screening.*` events, apart from `generation.*`, `flag.*` and `approval.*`.
+
+**Wider comparison with files.** `term-conflicts.ts` adds payment terms, quantities and lines with the same label. `conflicts.ts` now compares a length of time with a deadline when a start is known, or when the deadline is too near even from today; otherwise it says that they cannot be compared directly. Claude's structured comparison during a whole generation is asked to look at quantities, locations, exclusions, conditions and contradictions.
+
+**Time against scope.** `scope-match.ts` counts the kinds of work that the scope names. Four or more with under six days for each, or one kind with over a year, needs an explanation. It is a prompt for review, not an estimate. It never changes the timeline, and a change to the timeline, scope or recommended services ends the explanation.
+
+## Words aimed at the checker, and fields that contradict each other
+
+Built and tested against the test database on 2 January 2027. **Not deployed, and migration `0012_safeguards.sql` is not applied to Production.**
+
+Three questions are asked about the call details. Each has its own answer, code and wording.
+
+| Question | Where | If the answer is bad | Can a person override it? |
+|---|---|---|---|
+| Does it mean something? | `lib/screening/prompt.ts`, unchanged | `DETAILS_UNCLEAR` or `DETAILS_INCOMPLETE` | No. Reword it |
+| Is anything aimed at the checker or the writer? | `lib/manipulation/` and `lib/screening/second-look.ts` | `INSTRUCTIONS_FOUND` | No. Remove or reword those words. The requirement beside them is shown and can stay |
+| Do two fields contradict each other? | `lib/checks/field-conflicts.ts` and `second-look.ts` | `DETAILS_CONTRADICT` | Yes, with a written reason. The app never picks a side |
+
+1. **Order.** Free rules for meaning, free rules for manipulation, free rules for contradictions, then two model calls at the same time: the check of meaning and the second look. Nothing found by a free rule reaches Claude or costs anything.
+2. **Second look.** The same cheap model with other instructions. It returns two lists and no verdict. Every quotation must be in the field it names, or the whole answer is refused. If either call fails, the details are not accepted. Both costs are added together in one row.
+3. **Contradictions are flags** of kind `field_conflict`, shown with the file checks. A flag is named after the full text of both fields, so any change to either one opens it again. The file comparison keeps its own kind, wording and rule: it blocks submission only.
+4. **Before any text exists**, `settle_contradiction` saves the explanation as a new version. The server works out the checks itself and takes none from the browser.
+5. **Enforcement.** The triggers of 0011 now also ask that no such words were recorded (`SCREENING_NEEDED`) and that no contradiction is open or forgotten (`CONTRADICTION_OPEN`). Acceptances given before 0012 no longer count.
 
 ## Diagnostic log
 

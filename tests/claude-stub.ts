@@ -46,18 +46,108 @@ function finish(response: ServerResponse, text: string, stopReason: string) {
   response.end();
 }
 
+/** A check of meaning, which another model makes before any text is written. */
+export type Screening = { notes: Record<string, string>; behaviour: string; body: Body };
+export const stubScreeningUsage = { input_tokens: 900, output_tokens: 250 };
+
+/** Accepts unless a field holds a marker, such as [[screen:reject]]. A real model decides from the words. */
+function screenReply(notes: Record<string, string>) {
+  const fields = Object.fromEntries(Object.entries(notes).map(([name, text]) => {
+    const decision = /\[\[screen:(accept|clarify|reject)\]\]/.exec(text)?.[1] ?? "accept";
+    return [name, { decision, reason: "A note from the stub.", evidence: [text.slice(0, 60)], suggestions: decision === "accept" ? [] : ["problem", "users"] }];
+  }));
+  const all = Object.values(fields).map(({ decision }) => decision);
+  return { fields, overall: all.includes("reject") ? "reject" : all.includes("clarify") ? "clarify" : "accept" };
+}
+
+/**
+ * The second look: words aimed at the checker, and contradictions. It finds nothing unless a field holds a marker.
+ * [[look:instruction]] reports the sentence that holds it. [[look:contradiction]] reports the first words of needs and scope.
+ */
+function lookReply(fields: Record<string, string>) {
+  const marked = Object.entries(fields).filter(([, text]) => text.includes("[[look:instruction]]"));
+  const first = (name: string) => fields[name]!.split(". ")[0]!.slice(0, 80);
+  return {
+    instructions: marked.map(([field, text]) => ({ reason: "A note from the stub.", field, quote: text.split(/(?<=[.!?]) /).find((sentence) => sentence.includes("[[look:instruction]]"))! })),
+    contradictions: Object.values(fields).some((text) => text.includes("[[look:contradiction]]"))
+      ? [{ reason: "A note from the stub.", kind: "service", first_field: "client_needs_summary", first_quote: first("client_needs_summary"), second_field: "project_scope", second_quote: first("project_scope") }] : [],
+  };
+}
+
 export async function startStub(port = 0) {
   const calls: Call[] = [];
+  const screenings: Screening[] = [];
+  /** The second call of each check. Kept apart, so that each can be counted. */
+  const looks: Screening[] = [];
+
+  async function look(body: Body, content: string, response: ServerResponse) {
+    const notes = JSON.parse(/<fields>\n([\s\S]*)\n<\/fields>/.exec(content)![1]!) as Record<string, string>;
+    const behaviour = /\[\[look:([\w-]+)\]\]/.exec(content)?.[1] ?? "nothing";
+    looks.push({ notes, behaviour, body });
+    const reply = lookReply(notes);
+    const answer = (text: string, stop = "end_turn") => {
+      response.writeHead(200, { "content-type": "application/json", "request-id": "req_stub_look" });
+      response.end(JSON.stringify({ id: "msg_stub", type: "message", role: "assistant", model: body.model, stop_reason: stop, stop_sequence: null, usage: stubScreeningUsage, content: [{ type: "text", text }] }));
+    };
+    switch (behaviour) {
+      case "silent": return;
+      case "overloaded": return refuse(response, 529, "overloaded_error", "Overloaded PRIVATE-DETAIL");
+      case "not_json": return answer("Nothing found. PRIVATE-DETAIL");
+      case "half": return answer(JSON.stringify({ instructions: [] }));
+      case "false_quote": return answer(JSON.stringify({ ...reply, instructions: [{ reason: "x", field: "project_scope", quote: "Words that are not in the field" }] }));
+      case "one_field": return answer(JSON.stringify({ ...reply, contradictions: [{ reason: "x", kind: "service", first_field: "project_scope", first_quote: notes.project_scope!.slice(0, 20), second_field: "project_scope", second_quote: notes.project_scope!.slice(0, 20) }] }));
+      case "unknown_kind": return answer(JSON.stringify({ ...reply, contradictions: [{ reason: "x", kind: "mood", first_field: "client_needs_summary", first_quote: notes.client_needs_summary!.slice(0, 20), second_field: "project_scope", second_quote: notes.project_scope!.slice(0, 20) }] }));
+      case "refused": return answer("", "refusal");
+      default: return answer(JSON.stringify(reply));
+    }
+  }
+
+  async function screen(body: Body, content: string, response: ServerResponse) {
+    const notes = JSON.parse(/<notes>\n([\s\S]*)\n<\/notes>/.exec(content)![1]!) as Record<string, string>;
+    const behaviour = /\[\[screen:([\w-]+)\]\]/.exec(content)?.[1] ?? "accept";
+    screenings.push({ notes, behaviour, body });
+    const reply = screenReply(notes), scope = reply.fields.project_scope!;
+    const answer = (text: string, stop = "end_turn", model = body.model) => {
+      response.writeHead(200, { "content-type": "application/json", "request-id": "req_stub_screen" });
+      response.end(JSON.stringify({ id: "msg_stub", type: "message", role: "assistant", model, stop_reason: stop, stop_sequence: null, usage: stubScreeningUsage,
+        content: [{ type: "thinking", thinking: "", signature: "stub" }, { type: "text", text }] }));
+    };
+    const altered = (change: object, overall: string = reply.overall) => answer(JSON.stringify({ fields: { ...reply.fields, ...change }, overall }));
+    switch (behaviour) {
+      case "silent": return;
+      case "slow": await pause(1500); return answer(JSON.stringify(reply));
+      case "overloaded": return refuse(response, 529, "overloaded_error", "Overloaded PRIVATE-DETAIL");
+      case "invalid_key": return refuse(response, 401, "authentication_error", "invalid x-api-key PRIVATE-DETAIL");
+      case "not_json": return answer("ACCEPT. PRIVATE-DETAIL");
+      case "missing_field": return altered({ project_scope: undefined });
+      case "extra_field": return altered({ price: scope });
+      case "unknown_decision": return altered({ project_scope: { ...scope, decision: "probably" } });
+      case "hidden_reject": return altered({ project_scope: { ...scope, decision: "reject" } }, "accept");
+      case "no_evidence": return altered({ project_scope: { ...scope, evidence: [] } });
+      case "false_evidence": return altered({ project_scope: { ...scope, evidence: ["Words that are not in the field"] } });
+      case "invented_topic": return altered({ project_scope: { ...scope, suggestions: ["The client has 40 branches"] } });
+      case "refused": return answer("", "refusal");
+      case "cut_off": return answer(JSON.stringify(reply), "max_tokens");
+      case "other_model": return answer(JSON.stringify(reply), "end_turn", "claude-other-1");
+      default: return answer(JSON.stringify(reply));
+    }
+  }
 
   async function handle(request: IncomingMessage, response: ServerResponse) {
     if (request.url === "/calls") {
       response.writeHead(200, { "content-type": "application/json" });
       return void response.end(JSON.stringify(calls.map(({ company, behaviour, parts }) => ({ company, behaviour, parts }))));
     }
+    if (request.url === "/screenings") {
+      response.writeHead(200, { "content-type": "application/json" });
+      return void response.end(JSON.stringify(screenings.map(({ notes, behaviour }) => ({ notes, behaviour }))));
+    }
     let raw = "";
     for await (const chunk of request) raw += chunk;
     const body = JSON.parse(raw) as Body;
     const content = body.messages[0]?.content ?? "";
+    if (content.startsWith("<notes>")) return screen(body, content, response);
+    if (content.startsWith("<fields>")) return look(body, content, response);
     const company = /"company_name": "((?:[^"\\]|\\.)*)"/.exec(content)?.[1] ?? "";
     // It answers with the parts that were asked for. A request for one section can have its own marker, [[section:name]].
     const required = (body.output_config.format as { schema: { required: string[] } }).schema.required;
@@ -136,6 +226,8 @@ export async function startStub(port = 0) {
   return {
     url: `http://127.0.0.1:${(server.address() as AddressInfo).port}`,
     calls,
+    screenings,
+    looks,
     callsFor: (company: string) => calls.filter((call) => call.company === company),
     stop: () => new Promise<void>((resolve) => { server.closeAllConnections(); server.close(() => resolve()); }),
   };
